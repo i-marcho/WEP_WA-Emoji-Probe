@@ -148,7 +148,7 @@ All datasets are published via a permanent GitHub Release URL (`datasets` tag) s
 
 ```bash
 # Full bundle (extracts cleanly into wep_datasets/)
-curl -LO https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/download/datasets/WEP_Datasets.zip && unzip WEP_Datasets.zip
+curl -LO https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/download/datasets/wep_datasets.zip && unzip wep_datasets.zip
 
 # Single language (e.g. English or German)
 curl -LO https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/download/datasets/Emoji_EN.wep.tsv
@@ -158,7 +158,7 @@ curl -LO https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/download/datase
 **Windows (PowerShell):**
 
 ```powershell
-Invoke-WebRequest "https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/download/datasets/WEP_Datasets.zip" -OutFile "WEP_Datasets.zip"; Expand-Archive WEP_Datasets.zip -DestinationPath .
+Invoke-WebRequest "https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/download/datasets/wep_datasets.zip" -OutFile "wep_datasets.zip"; Expand-Archive wep_datasets.zip -DestinationPath .
 ```
 
 ---
