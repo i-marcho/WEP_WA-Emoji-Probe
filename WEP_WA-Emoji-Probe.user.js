@@ -278,7 +278,7 @@
     }
 
     // =========================================================================
-    // 🧪 DUAL-MODE PROBE ENGINE
+    // 🔍 DUAL-MODE PROBE ENGINE
     // =========================================================================
     function splitTokens(tokens) {
         const len = tokens.length;
@@ -298,7 +298,7 @@
         return false;
     }
 
-    async function findValidChildren(tokens, runSearch, stackDepth, tricks, yieldBudget, knownFound = null, guaranteedMinFound = null) {
+    async function findValidChildren(tokens, runSearch, stackDepth, config, yieldBudget, knownFound = null, guaranteedMinFound = null) {
         const state = window.probeState;
         if (state.stopRequested || tokens.length === 0) return EMPTY_ARRAY;
 
@@ -340,12 +340,12 @@
             if (state.stopRequested) break;
             const isLastChunk = (i === chunks.length - 1);
 
-            // Empty-Branch Exclusion (passDownFound)
-            const passDownFound = (tricks.t5 && isLastChunk && validChildren.length === 0) ? found : null;
+            // Empty-branch exclusion: reuse parent hits if prior chunks yielded nothing
+            const passDownFound = (config.emptyBranchExclusion && isLastChunk && validChildren.length === 0) ? found : null;
 
-            // Cascading Missing-Set Pruning
+            // Cascading missing-set pruning: propagate remaining unmatched emojis to the final chunk
             let passDownMinFound = null;
-            if (tricks.t6 && isLastChunk && !passDownFound && activeFound && chunks[i].length > 1) {
+            if (config.missingSetPruning && isLastChunk && !passDownFound && activeFound && chunks[i].length > 1) {
                 if (validChildren.length === 0) {
                     passDownMinFound = activeFound;
                 } else {
@@ -364,7 +364,7 @@
                 }
             }
 
-            const subHits = await findValidChildren(chunks[i], runSearch, stackDepth, tricks, yieldBudget, passDownFound, passDownMinFound);
+            const subHits = await findValidChildren(chunks[i], runSearch, stackDepth, config, yieldBudget, passDownFound, passDownMinFound);
             for (let s = 0; s < subHits.length; s++) validChildren.push(subHits[s]);
         }
 
@@ -392,10 +392,14 @@
     async function runEmojiProbe(emojiSearchMod, dictEn, dictTarget, langCode, prebuiltTrie = null) {
         const state = window.probeState;
         const isCldrDirect = (state.mode === 'cldr');
-        const tricks = {
-            t1: true, t2: true, t4: true, t5: true, t6: true, t7: true,
-            t8: false,
-            t9: isCldrDirect
+        const config = {
+            sortByFrequency: true,
+            useBinaryTree: true,
+            emptyBranchExclusion: true,
+            missingSetPruning: true,
+            useCldrSeed: true,
+            usePrefixCap: false,
+            useDirectTrie: isCldrDirect
         };
         const yieldBudget = YIELD_BUDGET_TUNED_MS;
 
@@ -421,7 +425,7 @@
             if (!lower) continue;
             if (lower.length > maxWordLen) maxWordLen = lower.length;
 
-            if (tricks.t7) {
+            if (config.useCldrSeed) {
                 const primaryToken = lower.split(' ')[0];
                 if (primaryToken) {
                     candidateWords.add(primaryToken);
@@ -446,8 +450,8 @@
         }
 
         const maxDepth = Math.max(30, maxWordLen + 4);
-        // Character frequency sorting (rarest first) vs. alphabetical
-        const dynamicChars = tricks.t1
+        // Sort characters by ascending frequency (rarest first) or alphabetically
+        const dynamicChars = config.sortByFrequency
             ? Array.from(charFreq.keys()).sort((a, b) => (charFreq.get(a) - charFreq.get(b)) || a.localeCompare(b))
             : Array.from(charFreq.keys()).sort();
 
@@ -457,7 +461,7 @@
         }
 
         // Direct waTrie inspection (0 blind queries)
-        if (tricks.t9 && waTrie && typeof waTrie.getMatches === 'function') {
+        if (config.useDirectTrie && waTrie && typeof waTrie.getMatches === 'function') {
             const trieKeywords = new Set();
             const rootMatches = waTrie.getMatches('');
             if (Array.isArray(rootMatches) && rootMatches.length > 0) {
@@ -502,9 +506,9 @@
             return state.hits;
         }
 
-        // Phase 1 – Verify CLDR candidate words & build verified Trie
-        const cldrTrie = tricks.t7 ? new Map() : null;
-        if (tricks.t7) {
+        // Phase 1: Verify CLDR candidate words & build verified Trie
+        const cldrTrie = config.useCldrSeed ? new Map() : null;
+        if (config.useCldrSeed) {
             for (const word of candidateWords) {
                 if (state.stopRequested) break;
                 state.realQueries++;
@@ -530,17 +534,17 @@
             }
         }
 
-        // Helper: Evaluate candidate tokens via Binary Tree or Direct Loop
+        // Evaluate candidate tokens via binary tree or direct loop
         const evalCandidates = async (tokens, stackLen) => {
             if (tokens.length === 0) return EMPTY_ARRAY;
-            return tricks.t4
-                ? await findValidChildren(tokens, runSearch, stackLen, tricks, yieldBudget)
+            return config.useBinaryTree
+                ? await findValidChildren(tokens, runSearch, stackLen, config, yieldBudget)
                 : await testCandidatesDirectly(tokens, runSearch, stackLen, yieldBudget);
         };
 
         // Level 1: Initialize DFS Root Stack
         const stack = [];
-        if (tricks.t7) {
+        if (config.useCldrSeed) {
             const cldrRoots = cldrTrie.get("") || null;
             const verifiedRoots = [];
             const nonCldrRoots = [];
@@ -572,7 +576,7 @@
 
             if (current.length < maxDepth) {
                 // Prefix cap (s = 5) via waTrie.getMatches(current.slice(0, 5))
-                if (tricks.t8 && current.length >= 5 && waTrie && typeof waTrie.getMatches === 'function') {
+                if (config.usePrefixCap && current.length >= 5 && waTrie && typeof waTrie.getMatches === 'function') {
                     const matches = waTrie.getMatches(current.slice(0, 5));
                     const nextChars = new Set();
                     if (Array.isArray(matches)) {
@@ -595,7 +599,7 @@
                             for (let i = valid.length - 1; i >= 0; i--) stack.push(valid[i]);
                         }
                     }
-                } else if (tricks.t7 && cldrTrie.has(current)) {
+                } else if (config.useCldrSeed && cldrTrie.has(current)) {
                     const cldrNext = cldrTrie.get(current);
                     const cldrChildren = [];
                     const nonCldrChildren = [];
@@ -1056,7 +1060,7 @@
 
         document.getElementById('btn-wa-snap').onclick = async () => {
             const getTxt = (id) => (document.getElementById(id)?.textContent || '–').trim();
-            const activeMode = window.probeState.mode === 'cldr' ? '📖 CLDR Direct (waTrie)' : '🔍 Brute-Force (Blackbox)';
+            const activeTricks = window.probeState.mode === 'cldr' ? '📖 CLDR Direct (waTrie)' : '🔍 Brute-Force (Blackbox)';
             const langSel = document.getElementById('hud-lang-select');
             const langLabel = langSel ? langSel.options[langSel.selectedIndex]?.text || langSel.value : '–';
 
@@ -1078,7 +1082,7 @@
             ctx.fillStyle = '#53bdeb';
             ctx.fillText(`Locale: ${langLabel}`, 16, 52);
             ctx.fillStyle = '#ffd700';
-            ctx.fillText(`Mode: ${activeMode}`, 16, 72);
+            ctx.fillText(`Mode: ${activeTricks}`, 16, 72);
 
             const rows = [
                 ['Hits:', getTxt('hud-hits'), '#00a884', 'Stack:', getTxt('hud-queue'), '#53bdeb'],
