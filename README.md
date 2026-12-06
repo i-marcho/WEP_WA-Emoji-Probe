@@ -84,7 +84,7 @@ Instead of automating WhatsApp Web's React DOM UI (which would take ~4 minutes p
 ```mermaid
 xychart-beta
     title "All 28 Languages (ALL) – Runtime in Seconds"
-    x-axis ["Baseline (0 Tricks)", "Blackbox Brute-Force", "CLDR Direct (waTrie)"]
+    x-axis ["Naive Baseline", "Blackbox Brute-Force", "CLDR Direct (waTrie)"]
     y-axis "Seconds" 0 --> 460
     bar [444, 65, 3.56]
 ```

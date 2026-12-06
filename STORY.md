@@ -260,7 +260,7 @@ Just when we thought the story was over, a deep audit of WhatsApp Web's 4.6 MB c
 3. **Stepping Straight Into the Live Engine:**
    By hooking `emojiLocaleDictsToTrie([dictEn, dictTarget])` and `emojiSearch()` directly in RAM, we got **100% uncapped, authentic WhatsApp Web results**—growing the 28-language Master Matrix from `2.78 MB` to **`4.47 MB`** (`1,889` normalized emojis).
 4. **Scientific Benchmark Series (1 Language `EN` → All 28 Languages `ALL`):**
-   - **1 Language (`EN`, `12,460` hits):** Pure brute-force baseline took **`3.92s`** (`872,270` queries) → stacked Blackbox optimizations (`#1, #2, #4, #5, #6, #7`) cut it to **`0.53s`** (`24,926` queries) → `CLDR Direct` (`waTrie`) hit **`0.09s`** (`12,481` queries, `0` dead ends).
+   - **1 Language (`EN`, `12,460` hits):** Pure brute-force baseline took **`3.92s`** (`872,270` queries) → stacked Blackbox optimizations (frequency sorting, batch queries, binary-tree pruning, CLDR pre-seeding) cut it to **`0.53s`** (`24,926` queries) → `CLDR Direct` (`waTrie`) hit **`0.09s`** (`12,481` queries, `0` dead ends).
    - **All 28 Languages (`ALL`, `~670,818` hits):** Pure brute-force baseline took **`7m 24s`** (`204,134,005` queries) → Blackbox Brute-Force cut it to **`1m 5s`** (`1,353,749` queries) → `CLDR Direct` (`waTrie`) finished in **`3.43s`** (`672,419` queries, `0` dead ends).
 
 ---

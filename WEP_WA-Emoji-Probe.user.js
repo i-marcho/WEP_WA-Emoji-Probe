@@ -278,7 +278,7 @@
     }
 
     // =========================================================================
-    // 🧪 CONFIGURABLE BENCHMARK ENGINE (Tricks #1–#9 Modular)
+    // 🧪 DUAL-MODE PROBE ENGINE
     // =========================================================================
     function splitTokens(tokens) {
         const len = tokens.length;
@@ -340,10 +340,10 @@
             if (state.stopRequested) break;
             const isLastChunk = (i === chunks.length - 1);
 
-            // Trick #5: Empty-Branch Exclusion (passDownFound)
+            // Empty-Branch Exclusion (passDownFound)
             const passDownFound = (tricks.t5 && isLastChunk && validChildren.length === 0) ? found : null;
 
-            // Trick #6: Cascading Missing-Set Pruning
+            // Cascading Missing-Set Pruning
             let passDownMinFound = null;
             if (tricks.t6 && isLastChunk && !passDownFound && activeFound && chunks[i].length > 1) {
                 if (validChildren.length === 0) {
@@ -446,7 +446,7 @@
         }
 
         const maxDepth = Math.max(30, maxWordLen + 4);
-        // Trick #1: Zeichenfrequenz-Sortierung (seltenste zuerst) vs. alphabetisch
+        // Character frequency sorting (rarest first) vs. alphabetical
         const dynamicChars = tricks.t1
             ? Array.from(charFreq.keys()).sort((a, b) => (charFreq.get(a) - charFreq.get(b)) || a.localeCompare(b))
             : Array.from(charFreq.keys()).sort();
@@ -456,7 +456,7 @@
             return state.hits;
         }
 
-        // Trick #9: Direktes waTrie-Walking (Direct Trie Inspection – 0 Blind Queries)
+        // Direct waTrie inspection (0 blind queries)
         if (tricks.t9 && waTrie && typeof waTrie.getMatches === 'function') {
             const trieKeywords = new Set();
             const rootMatches = waTrie.getMatches('');
@@ -502,7 +502,7 @@
             return state.hits;
         }
 
-        // Trick #7: Phase 1 – Verify CLDR candidate words & build verified Trie
+        // Phase 1 – Verify CLDR candidate words & build verified Trie
         const cldrTrie = tricks.t7 ? new Map() : null;
         if (tricks.t7) {
             for (const word of candidateWords) {
@@ -530,7 +530,7 @@
             }
         }
 
-        // Helper: Evaluate candidate tokens via Binary Tree (Trick #4) or Direct Loop
+        // Helper: Evaluate candidate tokens via Binary Tree or Direct Loop
         const evalCandidates = async (tokens, stackLen) => {
             if (tokens.length === 0) return EMPTY_ARRAY;
             return tricks.t4
@@ -571,7 +571,7 @@
             const current = stack.pop();
 
             if (current.length < maxDepth) {
-                // Trick #8: s = 5 Präfix-Kappung via waTrie.getMatches(current.slice(0, 5))
+                // Prefix cap (s = 5) via waTrie.getMatches(current.slice(0, 5))
                 if (tricks.t8 && current.length >= 5 && waTrie && typeof waTrie.getMatches === 'function') {
                     const matches = waTrie.getMatches(current.slice(0, 5));
                     const nextChars = new Set();
@@ -1056,7 +1056,7 @@
 
         document.getElementById('btn-wa-snap').onclick = async () => {
             const getTxt = (id) => (document.getElementById(id)?.textContent || '–').trim();
-            const activeTricks = window.probeState.mode === 'cldr' ? '📖 CLDR Direct (waTrie)' : '🔍 Brute-Force (Blackbox)';
+            const activeMode = window.probeState.mode === 'cldr' ? '📖 CLDR Direct (waTrie)' : '🔍 Brute-Force (Blackbox)';
             const langSel = document.getElementById('hud-lang-select');
             const langLabel = langSel ? langSel.options[langSel.selectedIndex]?.text || langSel.value : '–';
 
@@ -1078,7 +1078,7 @@
             ctx.fillStyle = '#53bdeb';
             ctx.fillText(`Locale: ${langLabel}`, 16, 52);
             ctx.fillStyle = '#ffd700';
-            ctx.fillText(`Mode: ${activeTricks}`, 16, 72);
+            ctx.fillText(`Mode: ${activeMode}`, 16, 72);
 
             const rows = [
                 ['Hits:', getTxt('hud-hits'), '#00a884', 'Stack:', getTxt('hud-queue'), '#53bdeb'],

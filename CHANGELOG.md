@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Cumulative `ALL` Telemetry:** In `ALL` mode, `Hits`, `Queries`, `Operations`, `Dead Ends`, and `Speed` now accumulate across all 28 languages.
 - **Engine & Optimization Cleanup:** Activated character frequency sorting and `MessageChannel` yield budget tuning (`YIELD_BUDGET_MS = 50`); discarded `Cap s=5` to preserve 100% completeness.
-- **Documentation & Repository Cleanup:** Translated `README.md`, `STORY.md`, and `CHANGELOG.md` to English, removed internal working codenames, and added `README.md` Mermaid benchmark chart.
+- **Documentation & Repository Cleanup:** Translated `README.md`, `STORY.md`, `CHANGELOG.md`, and remaining inline comments in `WEP_WA-Emoji-Probe.user.js` to English, removed internal trick numbers (`#1`–`#9`) and working codenames, and added `README.md` Mermaid benchmark chart.
 - **Concise TSV Export Filenames:**
   - Renamed per-language exports to `Emoji_<CODE>.wep.tsv` and master matrix exports to `Emoji_Master_<N>_Languages.wep.tsv` across `WEP_WA-Emoji-Probe.user.js`, `artifacts/WEP_DOM_Method.user.js`, and `artifacts/WEP_RAM_Method.user.js`.
 - **DOM Method Yield Batching (`artifacts/WEP_DOM_Method.user.js`):**
