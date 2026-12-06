@@ -147,7 +147,7 @@ Emoji    Keywords_En    Keywords_De    Keywords_Es    Keywords_Fr    ...
 All datasets are published via a permanent GitHub Release URL (`datasets` tag) so scripts, CI pipelines, and developers can fetch them directly:
 
 ```bash
-# Full bundle (extracts cleanly into WEP_Datasets/)
+# Full bundle (extracts cleanly into wep_datasets/)
 curl -LO https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/download/datasets/WEP_Datasets.zip && unzip WEP_Datasets.zip
 
 # Single language (e.g. English or German)
@@ -168,7 +168,7 @@ Invoke-WebRequest "https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/downl
 ### JavaScript / TypeScript
 
 ```javascript
-const response = await fetch('WEP_Datasets/Emoji_EN.wep.tsv');
+const response = await fetch('wep_datasets/Emoji_EN.wep.tsv');
 const tsvText = await response.text();
 const searchIndex = new Map(
   tsvText.trim().split('\n').slice(1).map(line => line.split('\t'))
