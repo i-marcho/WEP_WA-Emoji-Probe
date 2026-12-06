@@ -89,7 +89,7 @@ xychart-beta
     bar [444, 65, 3.56]
 ```
 
-📊 *Interactive chart with `EN` (1 language) vs. `ALL` (28 languages), Queries, and `Q/s`: open [`benchmark.html`](benchmark.html).*
+📊 *Interactive chart with `EN` (1 language) vs. `ALL` (28 languages), Queries, and `Q/s`: **[Open Live Benchmark](https://i-marcho.github.io/WEP_WA-Emoji-Probe/benchmark.html)** (or [`benchmark.html`](benchmark.html) locally).*
 
 ---
 
