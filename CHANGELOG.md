@@ -10,18 +10,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Dual-Mode Search Engine:** Replaced the 8 modular benchmark toggles with two clean modes (`CLDR Direct` via `waTrie` in ~3.43s vs. `Brute-Force` Blackbox in ~1m 5s across all 28 languages).
+- **Dual-Mode Search Engine:** Replaced the 8 modular benchmark toggles with two clean modes (`CLDR Direct` via `waTrie` in ~3.43s vs. `Prefix-Split DFS` Blackbox in ~1m 5s across all 28 languages).
 - **Interactive Benchmark Chart (`benchmark.html`):** Standalone interactive HTML chart to compare `ALL` (28 languages) vs. `EN` (1 language) across Time, Queries, and Q/s.
-- **HUD Snapshot Button (`📸`):** One-click clipboard/download snapshot of live telemetry directly from the HUD.
+- **HUD Snapshot Button (`📸`):** One-click clipboard/download snapshot of live telemetry directly from the HUD, with dynamic PNG canvas width calculation.
 
 ### Changed
-- **Cumulative `ALL` Telemetry:** In `ALL` mode, `Hits`, `Queries`, `Operations`, `Dead Ends`, and `Speed` now accumulate across all 28 languages.
-- **Engine & Optimization Cleanup:** Activated character frequency sorting and `MessageChannel` yield budget tuning (`YIELD_BUDGET_MS = 50`); discarded `Cap s=5` to preserve 100% completeness.
-- **Documentation & Repository Cleanup:** Translated `README.md`, `STORY.md`, `CHANGELOG.md`, and remaining inline comments in `WEP_WA-Emoji-Probe.user.js` to English, removed internal trick numbers (`#1`–`#9`) and working codenames, and added `README.md` Mermaid benchmark chart.
+- **Performance & Memory (`WEP_WA-Emoji-Probe.user.js`):**
+  - Built per-language tries on-the-fly inside the `ALL`-mode loop instead of prebuilding all 28 tries upfront, reducing peak memory usage and enabling instant abort with partial master TSV export.
+  - Precomputed and cached base English dictionary statistics (`WeakMap` via `getPrecomputedEnStats()`) so `ALL` mode avoids recounting `dictEn` across all target languages.
+  - Cached `getRequire()`, scoped DOM locale discovery to `<script>` tags and `<head>`, and parallelized fallback JS bundle discovery (concurrency 6, cached once completed).
+  - Activated character frequency sorting and `MessageChannel` yield budget tuning (`YIELD_BUDGET_MS = 50`); discarded `Cap s=5` to preserve 100% completeness.
+- **Architecture & Security (`WEP_WA-Emoji-Probe.user.js`):**
+  - Replaced `hud.innerHTML` with Trusted-Types-safe DOM construction (`createHudEl` using `document.createElement` and `textContent`) and validated discovered locale codes against `/^[A-Za-z0-9_]{1,16}$/`.
+  - Encapsulated `probeState` privately inside the IIFE instead of exposing `window.probeState`, and removed unused `activeLang` and `currentPrefix` fields.
+  - Modularized `runEmojiProbe()` by extracting `runDirectTrieWalk()` and `runSeededDfsProbe()`, and removed dead code (`config.usePrefixCap: false` branch, unused `testCandidatesDirectly`, `YIELD_BUDGET_BASE_MS`, `unsafeWindow` fallbacks, and unnecessary `http://` `@match`).
+- **HUD, Lifecycle & Diagnostics (`WEP_WA-Emoji-Probe.user.js`):**
+  - Added `try/catch/finally` lifecycle protection and monotonic `runId` guards in `startProbe()`, `runEmojiProbe()`, and `findValidChildren()` to prevent stuck states or stop/restart race conditions, plus abort checks after async module loads and before storing partial `ALL`-mode language results.
+  - Added granular missing-module error messages (`WAWebEmojiSearch` / `JSResource`), `emojiLocaleDictsToTrie` validation on synchronous module lookup, a `try/catch` fallback around `waTrie.getMatches('')`, fault-tolerant `ALL`-mode dictionary/trie loading (concurrency-limited to 6) with skipped-language reporting, and runtime guards (`typeof chunk.push === 'function'`, `Array.isArray` on `emojiSearch()`, `probeState.isRunning` check during bundle discovery, and flushing pending `yieldCallbacks` before closing `MessageChannel` ports on HUD close).
+  - Unified HUD labels (`Prefix-Split DFS`, `Queue / Stack`), replaced German/hardcoded-timing tooltips with concise English descriptions, added `aria-label` attributes, read HUD version via `SCRIPT_VERSION` (`GM_info`), disabled locale/mode controls during active runs, restored `document.title` on stop/finish/close, and accumulated telemetry across all 28 languages in `ALL` mode.
+- **Documentation & Repository Cleanup:** Translated `README.md`, `STORY.md`, and `CHANGELOG.md` to English, removed internal working codenames, and added `README.md` Mermaid benchmark chart.
 - **Concise TSV Export Filenames:**
   - Renamed per-language exports to `Emoji_<CODE>.wep.tsv` and master matrix exports to `Emoji_Master_<N>_Languages.wep.tsv` across `WEP_WA-Emoji-Probe.user.js`, `artifacts/WEP_DOM_Method.user.js`, and `artifacts/WEP_RAM_Method.user.js`.
 - **DOM Method Yield Batching (`artifacts/WEP_DOM_Method.user.js`):**
   - Set `YIELD_EVERY_N_QUERIES` to `2` (power-of-two tuning step) to halve `MessageChannel` event-loop yields.
+
+### Fixed
+- **HUD Locale Formatting (`WEP_WA-Emoji-Probe.user.js`):** Removed double closing parentheses (`))`) in `formatCldrLabel()` and the HUD UI locale label (`hud-ui-lang-val`) by separating the locale code and name with `–` instead of wrapping the already-parenthesized display name in extra parentheses.
+- **Locale Metadata & DOM Cleanup (`WEP_WA-Emoji-Probe.user.js`):** Removed duplicated `Kz` locale key, clarified `Fil` / `Tl` labels, and attached temporary download links to `document.body` before clicking.
 - **DOM Method `display: none` on Media Nodes (`artifacts/WEP_DOM_Method.user.js`):**
   - Applied `display: none !important` to `img`, `canvas`, and `svg` inside `#expressions-panel-container` to skip layout and decoding of emoji graphics during probing.
 - **DOM Method Paint Suppression & Full Panel Hiding (`artifacts/WEP_DOM_Method.user.js`):**
