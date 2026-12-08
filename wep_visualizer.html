@@ -1331,6 +1331,16 @@
       // Initialisieren
       initMilestoneDots();
       renderStep(0);
+
+      // Auto-resize notification for parent iframe
+      if (window.parent !== window && typeof ResizeObserver !== 'undefined') {
+        const postHeight = () => {
+          const h = Math.ceil(host.getBoundingClientRect().height);
+          if (h > 0) window.parent.postMessage({ type: 'wep-visualizer-resize', height: h }, '*');
+        };
+        new ResizeObserver(postHeight).observe(host);
+        postHeight();
+      }
     })();
   
 })();
