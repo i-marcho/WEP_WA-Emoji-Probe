@@ -1,14 +1,15 @@
 # Git Ignore for WEP (WhatsApp Emoji Probe)
 .BackUP/
 .cldr/
-WEP_Datasets/
+wep_datasets/
 __BackUP1.0.bat
-_Publish_to_GitHub.bat
 _Update_AST.bat
 _update_ast.py
 ast.md
-WEP_Datasets.zip
 EDGE_CASES.md
 FEATURES.md
 GEMINI.md
 PRE_TESTS.md
+WEP_Dataset_Push.bat
+WEP_Repo_Push.bat
+wep_datasets.tar.gz

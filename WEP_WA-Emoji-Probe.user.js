@@ -490,13 +490,11 @@
             }
         }
 
-        // Build exact prefix set from all real waTrie keywords so multi-branch union prefixes are preserved
+        // Extract only the first word (up to whitespace / NBSP) per keyword — no prefix expansion
         const validNodes = new Set();
         for (const kw of trieKeywords) {
-            for (let len = 1; len <= kw.length; len++) {
-                const pref = kw.slice(0, len);
-                if (!pref.includes(' ')) validNodes.add(pref);
-            }
+            const firstWord = kw.trim().split(/[\s\u00A0]+/)[0];
+            if (firstWord) validNodes.add(firstWord);
         }
 
         const sortedNodes = Array.from(validNodes).sort();
@@ -626,23 +624,34 @@
         state.startTime = performance.now();
         lastYieldTime = performance.now();
 
-        // Build exact WhatsApp Web Trie: [dictEn] for En, [dictEn, dictTarget] for all other locales
-        const dicts = (langCode === 'En' || !dictTarget) ? [dictEn] : [dictEn, dictTarget];
+        // CLDR Direct runs strictly isolated per language ([dictTarget]); Brute-Force mirrors WhatsApp's EN fallback ([dictEn, dictTarget])
+        const dicts = isCldrDirect
+            ? [dictTarget || dictEn]
+            : ((langCode === 'En' || !dictTarget) ? [dictEn] : [dictEn, dictTarget]);
         const waTrie = prebuiltTrie || await emojiSearchMod.emojiLocaleDictsToTrie(dicts);
         const runSearch = (q) => {
             const res = emojiSearchMod.emojiSearch(q, waTrie);
             return Array.isArray(res) ? res : [];
         };
 
-        const enStats = getPrecomputedEnStats(dictEn);
-        let charFreq = enStats.charFreq;
-        let candidateWords = enStats.candidateWords;
-        let maxWordLen = enStats.maxWordLen;
+        let charFreq;
+        let candidateWords;
+        let maxWordLen;
 
-        if (dicts.length > 1) {
-            charFreq = new Map(enStats.charFreq);
-            candidateWords = new Set(enStats.candidateWords);
-            maxWordLen = extractDictionaryStats(dicts[1], charFreq, candidateWords, enStats.maxWordLen, dicts[0]);
+        if (dicts[0] === dictEn) {
+            const enStats = getPrecomputedEnStats(dictEn);
+            charFreq = enStats.charFreq;
+            candidateWords = enStats.candidateWords;
+            maxWordLen = enStats.maxWordLen;
+            if (dicts.length > 1) {
+                charFreq = new Map(enStats.charFreq);
+                candidateWords = new Set(enStats.candidateWords);
+                maxWordLen = extractDictionaryStats(dicts[1], charFreq, candidateWords, enStats.maxWordLen, dicts[0]);
+            }
+        } else {
+            charFreq = new Map();
+            candidateWords = new Set();
+            maxWordLen = extractDictionaryStats(dicts[0], charFreq, candidateWords, 20);
         }
 
         const maxDepth = Math.max(30, maxWordLen + 4);
@@ -702,13 +711,24 @@
         return cleanHits;
     }
 
-    function exportSingleLanguageTSV(langCode, hits) {
-        const dedupHits = cleanAndDeduplicate(hits);
+    function prepareExportHits(rawHits, skipDedup = false) {
+        if (!skipDedup) return cleanAndDeduplicate(rawHits);
+        const directHits = {};
+        const entries = rawHits instanceof Map ? rawHits.entries() : Object.entries(rawHits);
+        for (const [term, emojis] of entries) {
+            if (!emojis || emojis.length === 0) continue;
+            directHits[term] = Array.from(new Set(emojis));
+        }
+        return directHits;
+    }
+
+    function exportSingleLanguageTSV(langCode, hits, skipDedup = false) {
+        const exportHits = prepareExportHits(hits, skipDedup);
         const lines = [`Keywords_${langCode.toUpperCase()}\tEmojis`];
-        const sortedKeywords = Object.keys(dedupHits).sort();
+        const sortedKeywords = Object.keys(exportHits).sort();
 
         for (const kw of sortedKeywords) {
-            lines.push(`${kw}\t${dedupHits[kw].join('')}`);
+            lines.push(`${kw}\t${exportHits[kw].join('')}`);
         }
 
         const filename = `Emoji_${langCode.toUpperCase()}.wep.tsv`;
@@ -749,7 +769,7 @@
             lines.push(row.join('\t'));
         }
 
-        const filename = `Emoji_Master_${langKeys.length}_Languages.wep.tsv`;
+        const filename = 'Emoji_Master.wep.tsv';
         downloadBlob(lines.join('\n'), filename);
     }
 
@@ -771,7 +791,7 @@
     // =========================================================================
     function formatCldrLabel(code) {
         const base = `${code.toUpperCase()} – ${resolveLocaleLabel(code).name}`;
-        return code === 'En' ? base : `${base} + EN`;
+        return (code === 'En' || probeState.mode === 'cldr') ? base : `${base} + EN`;
     }
 
     let originalPageTitle = null;
@@ -873,7 +893,7 @@
                     probeState.cumQueries += probeState.realQueries;
                     probeState.cumSubChecks += probeState.subChecks;
                     probeState.cumDeadEnds += probeState.deadEnds;
-                    masterMap[item.code] = cleanAndDeduplicate(rawHits);
+                    masterMap[item.code] = prepareExportHits(rawHits, probeState.mode === 'cldr');
                 }
 
                 if (progressBar) progressBar.style.width = '100%';
@@ -907,7 +927,7 @@
                 if (probeState.runId !== currentRunId) return;
 
                 if (!isAborted()) {
-                    exportSingleLanguageTSV(selectedLang, rawHits);
+                    exportSingleLanguageTSV(selectedLang, rawHits, probeState.mode === 'cldr');
                     setStatus("🎉 Completed!", "#00a884");
                 } else {
                     setStatus("🛑 Stopped", "#ea4335");
@@ -1185,8 +1205,8 @@
             btnModeBf.style.borderColor = !isCldr ? '#53bdeb' : '#2a3942';
             btnModeBf.style.color = !isCldr ? '#111b21' : '#8696a0';
         };
-        btnModeCldr.onclick = () => { if (probeState.isRunning) return; probeState.mode = 'cldr'; syncModeButtons(); };
-        btnModeBf.onclick = () => { if (probeState.isRunning) return; probeState.mode = 'bruteforce'; syncModeButtons(); };
+        btnModeCldr.onclick = () => { if (probeState.isRunning) return; probeState.mode = 'cldr'; syncModeButtons(); updateSelectedCLDRLabel(); };
+        btnModeBf.onclick = () => { if (probeState.isRunning) return; probeState.mode = 'bruteforce'; syncModeButtons(); updateSelectedCLDRLabel(); };
         syncModeButtons();
 
         document.getElementById('btn-wa-snap').onclick = async () => {
