@@ -92,6 +92,8 @@ xychart-beta
 
 📊 *Interactive chart with `EN` (1 language) vs. `ALL` (28 languages), Queries, and `Q/s`: **[Open Live Benchmark](https://i-marcho.github.io/WEP_WA-Emoji-Probe/benchmark.html)** (or [`benchmark.html`](benchmark.html) locally).*
 
+🔍 *Interactive step-by-step visualization of the Blackbox Brute-Force optimizations: **[Open Live Visualizer](https://i-marcho.github.io/WEP_WA-Emoji-Probe/wep_visualizer.html)** (or [`wep_visualizer.html`](wep_visualizer.html) locally).*
+
 ---
 
 ## 🚀 Quick Start

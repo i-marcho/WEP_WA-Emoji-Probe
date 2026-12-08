@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Interactive Algorithm Visualizer (`wep_visualizer.html`):**
+  - Compact, standalone WhatsApp-Dark SVG visualizer (iFrame-friendly, `Play / Pause`, `Step`, `Reset`) with persistent SVG transition animations per step illustrating WEP's 6 core mechanisms (`CLDR Direct Walk`, `Frequency Sorting`, `CLDR Trie Seeding`, `Batch Oracle Pruning`, `Golden Ratio Split (61.8%)`, `Missing-Set & Dedup`) plus a 9-step end-to-end walkthrough (`7. Full Pipeline (apfel)`) from `a..z` through `apfel` and `apfelsine` to final suffix deduplication.
+
+---
+
 ## [1.0.0] – Initial Public Release
 
 ### Added

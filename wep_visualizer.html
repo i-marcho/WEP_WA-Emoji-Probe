@@ -1,0 +1,1337 @@
+<!-- WEP Brute-Force Visualizer (Shadow DOM Gadget) -->
+<div id="wep-visualizer-host"></div>
+<script>
+(() => {
+  const host = document.getElementById('wep-visualizer-host');
+  if (!host) return;
+  const shadow = host.attachShadow({ mode: 'open' });
+  shadow.innerHTML = "<style>\n    /* =========================================================================\n       \ud83c\udfa8 WEP / WHATSAPP DARK DESIGN TOKENS\n       ========================================================================= */\n    :host { display: block; width: fit-content; max-width: 100%; margin: 0 auto; max-width: 1180px; margin: 0 auto; \n      --bg-app: #0b141a;\n      --bg-card: #111b21;\n      --bg-panel: #182229;\n      --bg-elevated: #202c33;\n      --border: #26353d;\n      --border-strong: #324550;\n      --text-main: #e9edef;\n      --text-muted: #8696a0;\n      --text-dim: #667781;\n\n      --emerald: #00a884;\n      --emerald-bg: rgba(0, 168, 132, 0.14);\n      --emerald-glow: rgba(0, 168, 132, 0.35);\n\n      --cyan: #53bdeb;\n      --cyan-bg: rgba(83, 189, 235, 0.14);\n      --cyan-glow: rgba(83, 189, 235, 0.35);\n\n      --gold: #ffd700;\n      --gold-bg: rgba(255, 215, 0, 0.14);\n      --gold-glow: rgba(255, 215, 0, 0.35);\n\n      --violet: #c084fc;\n      --violet-bg: rgba(192, 132, 252, 0.16);\n      --violet-glow: rgba(192, 132, 252, 0.38);\n\n      --red: #ea4335;\n      --red-bg: rgba(234, 67, 53, 0.14);\n      --red-glow: rgba(234, 67, 53, 0.35);\n\n      --radius-lg: 14px;\n      --radius-md: 10px;\n      --radius-sm: 7px;\n      --font-sans: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Oxygen, Ubuntu, sans-serif;\n      --font-mono: \"JetBrains Mono\", \"Cascadia Code\", ui-monospace, SFMono-Regular, Consolas, monospace;\n    }\n\n    * {\n      box-sizing: border-box;\n      margin: 0;\n      padding: 0;\n    }\n\n    html, .wep-gadget-box {\n      background: transparent;\n      background-image:\n        none;\n        \n      color: var(--text-main);\n      font-family: var(--font-sans);\n      font-size: 14px;\n      line-height: 1.45;\n      min-height: auto;\n      overflow-x: hidden;\n    }\n\n    .app-shell {\n      max-width: 1180px;\n      margin: 0 auto;\n      padding: 0;\n      display: flex;\n      flex-direction: column;\n      gap: 12px;\n    }\n\n    /* =========================================================================\n       \ud83e\udded COMPACT HEADER & KPI BAR\n       ========================================================================= */\n    .header-card {\n      background: var(--bg-card);\n      border: 1px solid var(--border);\n      border-radius: var(--radius-lg);\n      padding: 14px 16px;\n      display: flex;\n      flex-direction: column;\n      gap: 12px;\n      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);\n    }\n\n    .header-top {\n      display: flex;\n      flex-wrap: wrap;\n      align-items: center;\n      justify-content: space-between;\n      gap: 10px;\n    }\n\n    .title-group h1 {\n      font-size: 1.18rem;\n      font-weight: 700;\n      letter-spacing: -0.01em;\n      display: flex;\n      align-items: center;\n      gap: 8px;\n      color: var(--text-main);\n    }\n\n    .title-badge {\n      font-size: 0.68rem;\n      font-weight: 700;\n      text-transform: uppercase;\n      letter-spacing: 0.05em;\n      padding: 2px 7px;\n      border-radius: 999px;\n      background: var(--emerald-bg);\n      color: var(--emerald);\n      border: 1px solid rgba(0, 168, 132, 0.35);\n    }\n\n    .title-group p {\n      font-size: 0.82rem;\n      color: var(--text-muted);\n      margin-top: 2px;\n    }\n\n    .dict-pill {\n      display: inline-flex;\n      flex-wrap: wrap;\n      align-items: center;\n      gap: 8px;\n      background: var(--bg-panel);\n      border: 1px solid var(--border);\n      border-radius: var(--radius-md);\n      padding: 6px 11px;\n      font-size: 0.8rem;\n    }\n\n    .dict-label {\n      color: var(--text-muted);\n      font-weight: 600;\n      font-size: 0.74rem;\n      text-transform: uppercase;\n      letter-spacing: 0.04em;\n    }\n\n    .dict-item {\n      display: inline-flex;\n      align-items: center;\n      gap: 4px;\n      background: var(--bg-elevated);\n      padding: 2px 8px;\n      border-radius: 999px;\n      font-family: var(--font-mono);\n      font-size: 0.78rem;\n      color: var(--text-main);\n      border: 1px solid rgba(255, 255, 255, 0.05);\n    }\n\n    .dict-item.helper {\n      border-color: rgba(192, 132, 252, 0.35);\n      cursor: help;\n    }\n\n    .dict-hint {\n      font-size: 0.72rem;\n      color: var(--violet);\n    }\n\n    /* Live KPI Grid */\n    .kpi-grid {\n      display: grid;\n      grid-template-columns: repeat(5, minmax(0, 1fr));\n      gap: 8px;\n    }\n\n    .kpi-card {\n      background: var(--bg-panel);\n      border: 1px solid var(--border);\n      border-radius: var(--radius-md);\n      padding: 8px 11px;\n      display: flex;\n      flex-direction: column;\n      gap: 2px;\n      transition: border-color 0.25s ease, transform 0.2s ease;\n    }\n\n    .kpi-card.bump {\n      animation: kpiBump 0.35s ease;\n    }\n\n    .kpi-label {\n      font-size: 0.71rem;\n      color: var(--text-muted);\n      white-space: nowrap;\n      overflow: hidden;\n      text-overflow: ellipsis;\n    }\n\n    .kpi-value {\n      font-size: 1.15rem;\n      font-weight: 700;\n      font-family: var(--font-mono);\n      line-height: 1.2;\n    }\n\n    .kpi-sub {\n      font-size: 0.69rem;\n      color: var(--text-dim);\n      white-space: nowrap;\n      overflow: hidden;\n      text-overflow: ellipsis;\n    }\n\n    .c-cyan { color: var(--cyan); }\n    .c-emerald { color: var(--emerald); }\n    .c-gold { color: var(--gold); }\n    .c-violet { color: var(--violet); }\n    .c-red { color: var(--red); }\n    .c-muted { color: var(--text-muted); }\n\n    /* =========================================================================\n       \ud83c\udf9b\ufe0f CONTROLS & MILESTONE TIMELINE BAR\n       ========================================================================= */\n    .controls-card {\n      background: var(--bg-card);\n      border: 1px solid var(--border);\n      border-radius: var(--radius-lg);\n      padding: 11px 14px;\n      display: flex;\n      flex-direction: column;\n      gap: 10px;\n    }\n\n    .controls-row {\n      display: flex;\n      flex-wrap: wrap;\n      align-items: center;\n      justify-content: space-between;\n      gap: 10px;\n    }\n\n    .btn-group {\n      display: flex;\n      flex-wrap: wrap;\n      align-items: center;\n      gap: 8px;\n    }\n\n    button {\n      font-family: inherit;\n      cursor: pointer;\n      border: none;\n      outline: none;\n      transition: all 0.16s ease;\n      user-select: none;\n    }\n\n    button:focus-visible {\n      box-shadow: 0 0 0 2px var(--cyan);\n    }\n\n    .btn-primary {\n      background: var(--emerald);\n      color: #06211a;\n      font-weight: 700;\n      font-size: 0.85rem;\n      padding: 8px 16px;\n      border-radius: var(--radius-sm);\n      display: inline-flex;\n      align-items: center;\n      gap: 6px;\n      min-height: 38px;\n      box-shadow: 0 2px 10px rgba(0, 168, 132, 0.25);\n    }\n\n    .btn-primary:hover {\n      background: #06be96;\n      transform: translateY(-1px);\n    }\n\n    .btn-primary.playing {\n      background: var(--gold);\n      color: #1f1900;\n      box-shadow: 0 2px 10px rgba(255, 215, 0, 0.25);\n    }\n\n    .btn-step {\n      background: var(--bg-elevated);\n      color: var(--cyan);\n      border: 1px solid rgba(83, 189, 235, 0.4);\n      font-weight: 700;\n      font-size: 0.85rem;\n      padding: 8px 15px;\n      border-radius: var(--radius-sm);\n      display: inline-flex;\n      align-items: center;\n      gap: 6px;\n      min-height: 38px;\n    }\n\n    .btn-step:hover:not(:disabled) {\n      background: rgba(83, 189, 235, 0.16);\n      transform: translateY(-1px);\n    }\n\n    .btn-step:disabled {\n      opacity: 0.4;\n      cursor: not-allowed;\n    }\n\n    .btn-reset {\n      background: var(--bg-elevated);\n      color: var(--text-main);\n      border: 1px solid var(--border-strong);\n      font-weight: 600;\n      font-size: 0.84rem;\n      padding: 8px 13px;\n      border-radius: var(--radius-sm);\n      display: inline-flex;\n      align-items: center;\n      gap: 6px;\n      min-height: 38px;\n    }\n\n    .btn-reset:hover {\n      border-color: var(--red);\n      color: var(--red);\n      background: var(--red-bg);\n    }\n\n    .controls-meta {\n      display: flex;\n      flex-wrap: wrap;\n      align-items: center;\n      gap: 10px;\n    }\n\n    .step-counter {\n      font-family: var(--font-mono);\n      font-size: 0.82rem;\n      font-weight: 700;\n      color: var(--text-main);\n      background: var(--bg-panel);\n      border: 1px solid var(--border);\n      padding: 5px 10px;\n      border-radius: var(--radius-sm);\n    }\n\n    .speed-group {\n      display: inline-flex;\n      background: var(--bg-panel);\n      border: 1px solid var(--border);\n      border-radius: var(--radius-sm);\n      padding: 2px;\n      gap: 2px;\n    }\n\n    .speed-btn {\n      background: transparent;\n      color: var(--text-muted);\n      font-size: 0.74rem;\n      font-weight: 700;\n      font-family: var(--font-mono);\n      padding: 5px 8px;\n      border-radius: 5px;\n    }\n\n    .speed-btn.active {\n      background: var(--bg-elevated);\n      color: var(--cyan);\n      box-shadow: inset 0 0 0 1px rgba(83, 189, 235, 0.35);\n    }\n\n    .kbd-hint {\n      font-size: 0.72rem;\n      color: var(--text-dim);\n      display: inline-flex;\n      align-items: center;\n      gap: 5px;\n    }\n\n    kbd {\n      background: var(--bg-elevated);\n      border: 1px solid var(--border-strong);\n      border-radius: 4px;\n      padding: 1px 5px;\n      font-family: var(--font-mono);\n      font-size: 0.68rem;\n      color: var(--text-muted);\n    }\n\n    /* Progress Bar & Milestone Dots */\n    .timeline-wrap {\n      position: relative;\n      padding: 8px 0 4px;\n    }\n\n    .timeline-track {\n      position: relative;\n      height: 8px;\n      background: var(--bg-elevated);\n      border-radius: 999px;\n      cursor: pointer;\n      border: 1px solid var(--border);\n    }\n\n    .timeline-fill {\n      height: 100%;\n      width: 0%;\n      border-radius: 999px;\n      background: linear-gradient(90deg, var(--emerald), var(--cyan));\n      transition: width 0.22s ease;\n      pointer-events: none;\n    }\n\n    .milestone-dot {\n      position: absolute;\n      top: 50%;\n      transform: translate(-50%, -50%);\n      width: 13px;\n      height: 13px;\n      border-radius: 50%;\n      border: 2px solid var(--bg-card);\n      cursor: pointer;\n      transition: transform 0.16s ease, box-shadow 0.16s ease;\n      z-index: 3;\n    }\n\n    .milestone-dot:hover,\n    .milestone-dot.reached-current {\n      transform: translate(-50%, -50%) scale(1.35);\n      box-shadow: 0 0 10px currentColor;\n      z-index: 5;\n    }\n\n    .milestone-dot::after {\n      content: attr(data-tip);\n      position: absolute;\n      bottom: calc(100% + 8px);\n      left: 50%;\n      transform: translateX(-50%) translateY(4px);\n      background: #081015;\n      color: var(--text-main);\n      border: 1px solid var(--border-strong);\n      padding: 4px 8px;\n      border-radius: 6px;\n      font-size: 0.72rem;\n      font-weight: 600;\n      white-space: nowrap;\n      pointer-events: none;\n      opacity: 0;\n      transition: opacity 0.15s ease, transform 0.15s ease;\n      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);\n    }\n\n    .milestone-dot:hover::after {\n      opacity: 1;\n      transform: translateX(-50%) translateY(0);\n    }\n\n    .milestone-dot.tip-left::after {\n      left: 0;\n      transform: translateX(0) translateY(4px);\n    }\n    .milestone-dot.tip-left:hover::after {\n      transform: translateX(0) translateY(0);\n    }\n\n    .milestone-dot.tip-right::after {\n      left: auto;\n      right: 0;\n      transform: translateX(0) translateY(4px);\n    }\n    .milestone-dot.tip-right:hover::after {\n      transform: translateX(0) translateY(0);\n    }\n\n    /* =========================================================================\n       \u26a1 LIVE OPTIMIZATION BADGE STRIP (7 PILLS)\n       ========================================================================= */\n    .opt-strip {\n      display: flex;\n      flex-wrap: wrap;\n      gap: 7px;\n    }\n\n    .opt-pill {\n      flex: 1 1 auto;\n      min-width: 118px;\n      background: var(--bg-card);\n      border: 1px solid var(--border);\n      color: var(--text-dim);\n      border-radius: 999px;\n      padding: 6px 11px;\n      font-size: 0.75rem;\n      font-weight: 600;\n      display: inline-flex;\n      align-items: center;\n      justify-content: center;\n      gap: 5px;\n      transition: all 0.22s ease;\n      white-space: nowrap;\n    }\n\n    .opt-pill.active {\n      transform: translateY(-1px);\n      animation: optPulse 1.4s ease-in-out infinite;\n    }\n\n    .opt-pill[data-opt=\"rarest\"].active,\n    .opt-pill[data-opt=\"batch\"].active,\n    .opt-pill[data-opt=\"split\"].active {\n      background: var(--cyan-bg);\n      border-color: var(--cyan);\n      color: var(--cyan);\n      box-shadow: 0 0 14px var(--cyan-glow);\n    }\n\n    .opt-pill[data-opt=\"exclusion\"].active {\n      background: var(--gold-bg);\n      border-color: var(--gold);\n      color: var(--gold);\n      box-shadow: 0 0 14px var(--gold-glow);\n    }\n\n    .opt-pill[data-opt=\"missing\"].active {\n      background: var(--violet-bg);\n      border-color: var(--violet);\n      color: var(--violet);\n      box-shadow: 0 0 14px var(--violet-glow);\n    }\n\n    .opt-pill[data-opt=\"deadend\"].active {\n      background: var(--red-bg);\n      border-color: var(--red);\n      color: var(--red);\n      box-shadow: 0 0 14px var(--red-glow);\n    }\n\n    .opt-pill[data-opt=\"dedup\"].active {\n      background: var(--emerald-bg);\n      border-color: var(--emerald);\n      color: var(--emerald);\n      box-shadow: 0 0 14px var(--emerald-glow);\n    }\n\n    /* =========================================================================\n       \ud83c\udfad MAIN STAGE (2-COLUMN RESPONSIVE GRID)\n       ========================================================================= */\n    .main-grid {\n      display: grid;\n      grid-template-columns: minmax(0, 1.75fr) minmax(265px, 0.85fr);\n      gap: 12px;\n      align-items: start;\n    }\n\n    .stage-left, .stage-right {\n      display: flex;\n      flex-direction: column;\n      gap: 12px;\n      min-width: 0;\n    }\n\n    .card {\n      background: var(--bg-card);\n      border: 1px solid var(--border);\n      border-radius: var(--radius-lg);\n      padding: 14px 16px;\n      min-width: 0;\n    }\n\n    /* a) Explanation Banner */\n    .explain-banner {\n      border-left: 4px solid var(--cyan);\n      transition: border-color 0.25s ease;\n    }\n\n    .explain-banner.theme-emerald { border-left-color: var(--emerald); }\n    .explain-banner.theme-gold { border-left-color: var(--gold); }\n    .explain-banner.theme-violet { border-left-color: var(--violet); }\n    .explain-banner.theme-red { border-left-color: var(--red); }\n\n    .explain-header {\n      display: flex;\n      flex-wrap: wrap;\n      align-items: center;\n      justify-content: space-between;\n      gap: 8px;\n      margin-bottom: 6px;\n    }\n\n    .phase-tag {\n      font-size: 0.72rem;\n      font-weight: 700;\n      text-transform: uppercase;\n      letter-spacing: 0.05em;\n      padding: 2px 8px;\n      border-radius: 999px;\n      background: var(--bg-elevated);\n      color: var(--cyan);\n      border: 1px solid var(--border-strong);\n    }\n\n    .prefix-badge {\n      font-family: var(--font-mono);\n      font-size: 0.84rem;\n      font-weight: 700;\n      background: var(--bg-panel);\n      border: 1px solid var(--border-strong);\n      padding: 3px 10px;\n      border-radius: var(--radius-sm);\n      color: var(--gold);\n    }\n\n    .explain-title {\n      font-size: 0.96rem;\n      font-weight: 700;\n      color: var(--text-main);\n      margin-bottom: 4px;\n    }\n\n    .explain-text {\n      font-size: 0.85rem;\n      color: #c7d3da;\n      line-height: 1.5;\n    }\n\n    .explain-text strong {\n      color: var(--text-main);\n    }\n\n    .hl-emerald { color: var(--emerald); font-weight: 700; }\n    .hl-cyan { color: var(--cyan); font-weight: 700; }\n    .hl-gold { color: var(--gold); font-weight: 700; }\n    .hl-violet { color: var(--violet); font-weight: 700; }\n    .hl-red { color: var(--red); font-weight: 700; }\n\n    /* b) Simulated WhatsApp emojiSearch() Pipe */\n    .search-pipe {\n      background: var(--bg-panel);\n      border: 1px solid var(--border);\n      border-radius: var(--radius-md);\n      padding: 10px 13px;\n      display: flex;\n      flex-direction: column;\n      gap: 6px;\n      transition: all 0.25s ease;\n    }\n\n    .search-pipe.pipe-skip-exclusion {\n      background: linear-gradient(90deg, rgba(255, 215, 0, 0.14), rgba(255, 215, 0, 0.05));\n      border-color: rgba(255, 215, 0, 0.55);\n      box-shadow: 0 0 18px rgba(255, 215, 0, 0.12);\n    }\n\n    .search-pipe.pipe-skip-missing {\n      background: linear-gradient(90deg, rgba(192, 132, 252, 0.16), rgba(192, 132, 252, 0.05));\n      border-color: rgba(192, 132, 252, 0.6);\n      box-shadow: 0 0 18px rgba(192, 132, 252, 0.15);\n    }\n\n    .search-pipe.pipe-deadend {\n      background: linear-gradient(90deg, rgba(234, 67, 53, 0.13), rgba(234, 67, 53, 0.04));\n      border-color: rgba(234, 67, 53, 0.5);\n    }\n\n    .pipe-top {\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      gap: 8px;\n      font-size: 0.72rem;\n      color: var(--text-muted);\n      text-transform: uppercase;\n      letter-spacing: 0.04em;\n      font-weight: 700;\n    }\n\n    .pipe-cost {\n      font-family: var(--font-mono);\n      font-size: 0.73rem;\n      padding: 2px 7px;\n      border-radius: 999px;\n      background: var(--bg-elevated);\n      color: var(--cyan);\n    }\n\n    .pipe-cost.zero {\n      background: var(--gold-bg);\n      color: var(--gold);\n    }\n\n    .pipe-cost.zero-violet {\n      background: var(--violet-bg);\n      color: var(--violet);\n    }\n\n    .pipe-body {\n      display: flex;\n      flex-wrap: wrap;\n      align-items: center;\n      justify-content: space-between;\n      gap: 10px;\n      font-family: var(--font-mono);\n      font-size: 0.84rem;\n    }\n\n    .pipe-query {\n      color: var(--text-main);\n      word-break: break-word;\n    }\n\n    .pipe-query .fn-name {\n      color: var(--cyan);\n    }\n\n    .pipe-query .q-str {\n      color: #fff;\n      background: rgba(255, 255, 255, 0.06);\n      padding: 2px 6px;\n      border-radius: 5px;\n    }\n\n    .pipe-result {\n      display: inline-flex;\n      align-items: center;\n      gap: 5px;\n      font-weight: 700;\n      padding: 3px 9px;\n      border-radius: 999px;\n      background: var(--bg-elevated);\n      white-space: nowrap;\n    }\n\n    .pipe-result.hit {\n      background: var(--emerald-bg);\n      color: var(--emerald);\n      border: 1px solid rgba(0, 168, 132, 0.35);\n    }\n\n    .pipe-result.empty {\n      background: var(--red-bg);\n      color: var(--red);\n      border: 1px solid rgba(234, 67, 53, 0.3);\n    }\n\n    .skip-banner-main {\n      font-family: var(--font-sans);\n      font-weight: 700;\n      font-size: 0.88rem;\n      display: flex;\n      flex-wrap: wrap;\n      align-items: center;\n      gap: 8px;\n    }\n\n    /* c) Animated Split Arena */\n    .arena-card {\n      display: flex;\n      flex-direction: column;\n      gap: 10px;\n    }\n\n    .arena-head {\n      display: flex;\n      flex-wrap: wrap;\n      align-items: center;\n      justify-content: space-between;\n      gap: 8px;\n    }\n\n    .section-title {\n      font-size: 0.84rem;\n      font-weight: 700;\n      color: var(--text-main);\n      display: flex;\n      align-items: center;\n      gap: 6px;\n    }\n\n    .arena-legend {\n      display: flex;\n      flex-wrap: wrap;\n      gap: 8px;\n      font-size: 0.7rem;\n      color: var(--text-muted);\n    }\n\n    .leg-item {\n      display: inline-flex;\n      align-items: center;\n      gap: 4px;\n    }\n\n    .leg-dot {\n      width: 8px;\n      height: 8px;\n      border-radius: 3px;\n    }\n\n    /* 10-Column Alphabet Ruler inside Split Arena */\n    .alpha-ruler {\n      display: grid;\n      grid-template-columns: repeat(10, minmax(0, 1fr));\n      gap: 4px;\n      padding-bottom: 6px;\n      border-bottom: 1px dashed var(--border-strong);\n      position: relative;\n    }\n\n    .ruler-cell {\n      background: var(--bg-panel);\n      border: 1px solid var(--border);\n      border-radius: 6px;\n      padding: 4px 2px;\n      text-align: center;\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      gap: 2px;\n    }\n\n    .ruler-cell.rare-zone {\n      border-bottom: 2px solid rgba(83, 189, 235, 0.45);\n    }\n\n    .ruler-cell.freq-zone {\n      border-bottom: 2px solid rgba(255, 215, 0, 0.45);\n    }\n\n    .ruler-char {\n      font-family: var(--font-mono);\n      font-weight: 700;\n      font-size: 0.84rem;\n      color: var(--text-main);\n    }\n\n    .ruler-bar-bg {\n      width: 78%;\n      height: 4px;\n      background: var(--bg-elevated);\n      border-radius: 999px;\n      overflow: hidden;\n    }\n\n    .ruler-bar-fill {\n      height: 100%;\n      background: linear-gradient(90deg, var(--cyan), var(--gold));\n      border-radius: 999px;\n    }\n\n    .ruler-pct {\n      font-size: 0.62rem;\n      color: var(--text-dim);\n      font-family: var(--font-mono);\n    }\n\n    /* Stacked Recursive Split Rows */\n    .split-levels {\n      display: flex;\n      flex-direction: column;\n      gap: 7px;\n      min-height: 210px;\n    }\n\n    .split-row {\n      display: grid;\n      grid-template-columns: repeat(10, minmax(0, 1fr));\n      gap: 4px;\n      align-items: stretch;\n    }\n\n    .split-block {\n      border-radius: 8px;\n      padding: 7px 5px;\n      border: 1px solid var(--border);\n      background: var(--bg-panel);\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      justify-content: center;\n      gap: 3px;\n      min-height: 48px;\n      text-align: center;\n      position: relative;\n      overflow: hidden;\n      transition: all 0.25s ease;\n      animation: popIn 0.28s ease;\n    }\n\n    .split-block.is-current {\n      box-shadow: 0 0 0 2px var(--cyan), 0 0 16px var(--cyan-glow);\n      z-index: 2;\n      animation: currentPulse 1.5s ease-in-out infinite;\n    }\n\n    .split-block.status-pending {\n      background: rgba(24, 34, 41, 0.45);\n      border: 1px dashed var(--border-strong);\n      color: var(--text-dim);\n      opacity: 0.65;\n    }\n\n    .split-block.status-hit {\n      background: var(--emerald-bg);\n      border-color: rgba(0, 168, 132, 0.65);\n      color: var(--text-main);\n    }\n\n    .split-block.status-hit.is-current {\n      box-shadow: 0 0 0 2px var(--emerald), 0 0 16px var(--emerald-glow);\n    }\n\n    .split-block.status-empty {\n      background: rgba(234, 67, 53, 0.08);\n      border-color: rgba(234, 67, 53, 0.35);\n      color: var(--text-dim);\n      opacity: 0.72;\n    }\n\n    .split-block.status-empty .block-chars {\n      text-decoration: line-through;\n      text-decoration-color: var(--red);\n      text-decoration-thickness: 1.8px;\n      color: #8b7b7d;\n    }\n\n    .split-block.status-empty.is-current {\n      opacity: 1;\n      box-shadow: 0 0 0 2px var(--red), 0 0 16px var(--red-glow);\n    }\n\n    .split-block.status-skip-exclusion {\n      background: var(--gold-bg);\n      border-color: rgba(255, 215, 0, 0.75);\n      color: var(--gold);\n    }\n\n    .split-block.status-skip-exclusion.is-current {\n      box-shadow: 0 0 0 2px var(--gold), 0 0 18px var(--gold-glow);\n    }\n\n    .split-block.status-skip-missing {\n      background: var(--violet-bg);\n      border-color: rgba(192, 132, 252, 0.8);\n      color: var(--violet);\n    }\n\n    .split-block.status-skip-missing.is-current {\n      box-shadow: 0 0 0 2px var(--violet), 0 0 18px var(--violet-glow);\n    }\n\n    .block-chars {\n      font-family: var(--font-mono);\n      font-size: 0.78rem;\n      font-weight: 700;\n      letter-spacing: 0.04em;\n      white-space: nowrap;\n      overflow: hidden;\n      text-overflow: ellipsis;\n      max-width: 100%;\n    }\n\n    .block-meta {\n      font-size: 0.72rem;\n      font-weight: 700;\n      display: inline-flex;\n      align-items: center;\n      gap: 3px;\n      line-height: 1.1;\n      white-space: nowrap;\n    }\n\n    .split-ratio-note {\n      font-size: 0.65rem;\n      color: var(--cyan);\n      font-family: var(--font-mono);\n      opacity: 0.9;\n    }\n\n    /* Rarest-First Showcase View (Phase 0) */\n    .rarest-showcase {\n      display: flex;\n      flex-direction: column;\n      gap: 12px;\n      padding: 6px 2px;\n      animation: popIn 0.3s ease;\n    }\n\n    .rarest-bars {\n      display: grid;\n      grid-template-columns: repeat(10, minmax(0, 1fr));\n      gap: 6px;\n      align-items: end;\n      height: 145px;\n      padding: 10px 6px 4px;\n      background: var(--bg-panel);\n      border-radius: var(--radius-md);\n      border: 1px solid var(--border);\n      position: relative;\n    }\n\n    .rarest-cut-line {\n      position: absolute;\n      top: 6px;\n      bottom: 6px;\n      left: 60%;\n      width: 0;\n      border-left: 2px dashed var(--gold);\n      pointer-events: none;\n    }\n\n    .rarest-cut-label {\n      position: absolute;\n      top: 6px;\n      left: calc(60% + 6px);\n      font-size: 0.68rem;\n      font-weight: 700;\n      color: var(--gold);\n      background: rgba(11, 20, 26, 0.85);\n      padding: 2px 6px;\n      border-radius: 5px;\n      border: 1px solid rgba(255, 215, 0, 0.35);\n      white-space: nowrap;\n    }\n\n    .rarest-col {\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      justify-content: flex-end;\n      height: 100%;\n      gap: 4px;\n    }\n\n    .rarest-bar {\n      width: 72%;\n      border-radius: 5px 5px 2px 2px;\n      transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);\n      min-height: 6px;\n    }\n\n    .rarest-col.left-zone .rarest-bar {\n      background: linear-gradient(180deg, var(--cyan), rgba(83, 189, 235, 0.45));\n    }\n\n    .rarest-col.right-zone .rarest-bar {\n      background: linear-gradient(180deg, var(--gold), rgba(255, 215, 0, 0.45));\n    }\n\n    .rarest-ch {\n      font-family: var(--font-mono);\n      font-weight: 800;\n      font-size: 0.9rem;\n    }\n\n    .rarest-val {\n      font-size: 0.63rem;\n      color: var(--text-muted);\n      font-family: var(--font-mono);\n    }\n\n    .rarest-zones {\n      display: grid;\n      grid-template-columns: 6fr 4fr;\n      gap: 8px;\n      font-size: 0.77rem;\n    }\n\n    .zone-box {\n      padding: 8px 10px;\n      border-radius: var(--radius-sm);\n      border: 1px solid var(--border);\n      background: var(--bg-panel);\n    }\n\n    .zone-box.left { border-color: rgba(83, 189, 235, 0.4); }\n    .zone-box.right { border-color: rgba(255, 215, 0, 0.4); }\n\n    /* Deduplication Stage View */\n    .dedup-list {\n      display: flex;\n      flex-direction: column;\n      gap: 5px;\n      animation: popIn 0.25s ease;\n    }\n\n    .dedup-row {\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      gap: 10px;\n      padding: 6px 11px;\n      border-radius: 8px;\n      background: var(--bg-panel);\n      border: 1px solid var(--border);\n      transition: all 0.28s ease;\n    }\n\n    .dedup-row.status-active {\n      border-color: var(--cyan);\n      background: var(--cyan-bg);\n      box-shadow: 0 0 12px var(--cyan-glow);\n    }\n\n    .dedup-row.status-kept {\n      border-color: rgba(0, 168, 132, 0.7);\n      background: var(--emerald-bg);\n    }\n\n    .dedup-row.status-eliminated {\n      opacity: 0.46;\n      background: rgba(234, 67, 53, 0.06);\n      border-color: rgba(234, 67, 53, 0.25);\n    }\n\n    .dedup-row.status-eliminated .dedup-term {\n      text-decoration: line-through;\n      text-decoration-color: var(--red);\n      color: var(--text-muted);\n    }\n\n    .dedup-left {\n      display: flex;\n      align-items: center;\n      gap: 8px;\n    }\n\n    .dedup-len {\n      font-family: var(--font-mono);\n      font-size: 0.68rem;\n      color: var(--text-dim);\n      background: var(--bg-elevated);\n      padding: 1px 6px;\n      border-radius: 4px;\n      min-width: 28px;\n      text-align: center;\n    }\n\n    .dedup-term {\n      font-family: var(--font-mono);\n      font-weight: 700;\n      font-size: 0.86rem;\n    }\n\n    .dedup-emojis {\n      display: flex;\n      align-items: center;\n      gap: 6px;\n      flex-wrap: wrap;\n    }\n\n    .emo-chip {\n      display: inline-flex;\n      align-items: center;\n      gap: 3px;\n      padding: 2px 7px;\n      border-radius: 999px;\n      font-size: 0.85rem;\n      background: var(--bg-elevated);\n      border: 1px solid var(--border-strong);\n      position: relative;\n    }\n\n    .emo-chip.kept {\n      background: var(--emerald-bg);\n      border-color: var(--emerald);\n    }\n\n    .emo-chip.struck {\n      opacity: 0.52;\n      background: var(--red-bg);\n      border-color: rgba(234, 67, 53, 0.5);\n    }\n\n    .emo-chip.struck::after {\n      content: \"\";\n      position: absolute;\n      left: 3px;\n      right: 3px;\n      top: 50%;\n      height: 2px;\n      background: var(--red);\n      transform: rotate(-14deg);\n      animation: strikeAcross 0.3s ease;\n    }\n\n    .dedup-tag {\n      font-size: 0.7rem;\n      font-weight: 700;\n      padding: 2px 7px;\n      border-radius: 999px;\n      white-space: nowrap;\n    }\n\n    .dedup-tag.keep { background: var(--emerald-bg); color: var(--emerald); }\n    .dedup-tag.drop { background: var(--red-bg); color: var(--red); }\n\n    /* Final Summary View */\n    .summary-box {\n      display: flex;\n      flex-direction: column;\n      gap: 14px;\n      padding: 4px 2px;\n      animation: popIn 0.35s ease;\n    }\n\n    .summary-winners {\n      display: grid;\n      grid-template-columns: repeat(3, minmax(0, 1fr));\n      gap: 10px;\n    }\n\n    .winner-card {\n      background: var(--emerald-bg);\n      border: 1px solid rgba(0, 168, 132, 0.6);\n      border-radius: var(--radius-md);\n      padding: 12px 10px;\n      text-align: center;\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      gap: 4px;\n    }\n\n    .winner-emo { font-size: 1.7rem; line-height: 1.1; }\n    .winner-kw { font-family: var(--font-mono); font-weight: 800; font-size: 0.95rem; color: var(--text-main); }\n    .winner-sub { font-size: 0.7rem; color: var(--emerald); font-weight: 600; }\n\n    .compare-bars {\n      background: var(--bg-panel);\n      border: 1px solid var(--border);\n      border-radius: var(--radius-md);\n      padding: 12px 14px;\n      display: flex;\n      flex-direction: column;\n      gap: 10px;\n    }\n\n    .bar-row {\n      display: flex;\n      flex-direction: column;\n      gap: 4px;\n    }\n\n    .bar-label {\n      display: flex;\n      justify-content: space-between;\n      font-size: 0.8rem;\n      font-weight: 600;\n    }\n\n    .bar-track {\n      height: 12px;\n      background: var(--bg-elevated);\n      border-radius: 999px;\n      overflow: hidden;\n    }\n\n    .bar-fill-wep {\n      height: 100%;\n      background: linear-gradient(90deg, var(--emerald), var(--cyan));\n      border-radius: 999px;\n      transition: width 0.6s ease;\n    }\n\n    .bar-fill-naive {\n      height: 100%;\n      width: 100%;\n      background: linear-gradient(90deg, #4b5d67, #667781);\n      border-radius: 999px;\n    }\n\n    .summary-note {\n      font-size: 0.79rem;\n      color: var(--text-muted);\n      background: var(--bg-panel);\n      border-left: 3px solid var(--emerald);\n      padding: 8px 11px;\n      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;\n    }\n\n    /* =========================================================================\n       \ud83d\udcda RIGHT SIDEBAR (DFS STACK & HITS)\n       ========================================================================= */\n    .side-card-head {\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      margin-bottom: 8px;\n    }\n\n    .count-pill {\n      font-family: var(--font-mono);\n      font-size: 0.72rem;\n      font-weight: 700;\n      padding: 2px 8px;\n      border-radius: 999px;\n      background: var(--bg-elevated);\n      color: var(--cyan);\n      border: 1px solid var(--border-strong);\n    }\n\n    .stack-list {\n      display: flex;\n      flex-direction: column;\n      gap: 5px;\n      min-height: 76px;\n    }\n\n    .stack-item {\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      padding: 6px 10px;\n      border-radius: var(--radius-sm);\n      background: var(--bg-panel);\n      border: 1px solid var(--border);\n      font-family: var(--font-mono);\n      font-size: 0.83rem;\n      font-weight: 700;\n      animation: slideIn 0.22s ease;\n    }\n\n    .stack-item.top {\n      background: var(--cyan-bg);\n      border-color: var(--cyan);\n      color: var(--cyan);\n    }\n\n    .stack-badge {\n      font-family: var(--font-sans);\n      font-size: 0.66rem;\n      text-transform: uppercase;\n      letter-spacing: 0.04em;\n      padding: 1px 6px;\n      border-radius: 4px;\n      background: rgba(83, 189, 235, 0.2);\n      color: var(--cyan);\n    }\n\n    .empty-placeholder {\n      font-size: 0.78rem;\n      color: var(--text-dim);\n      font-style: italic;\n      text-align: center;\n      padding: 14px 8px;\n      background: var(--bg-panel);\n      border: 1px dashed var(--border);\n      border-radius: var(--radius-sm);\n    }\n\n    .hits-list {\n      display: flex;\n      flex-direction: column;\n      gap: 4px;\n      max-height: 330px;\n      overflow-y: auto;\n      padding-right: 2px;\n    }\n\n    .hits-list::-webkit-scrollbar { width: 5px; }\n    .hits-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }\n\n    .hit-row {\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      gap: 6px;\n      padding: 5px 9px;\n      border-radius: var(--radius-sm);\n      background: var(--bg-panel);\n      border: 1px solid var(--border);\n      font-size: 0.8rem;\n      transition: all 0.22s ease;\n    }\n\n    .hit-row.is-new {\n      background: var(--emerald-bg);\n      border-color: var(--emerald);\n      animation: popIn 0.3s ease;\n    }\n\n    .hit-row.is-kept {\n      background: var(--emerald-bg);\n      border-color: rgba(0, 168, 132, 0.65);\n    }\n\n    .hit-row.is-eliminated {\n      opacity: 0.42;\n      background: rgba(234, 67, 53, 0.05);\n      border-color: rgba(234, 67, 53, 0.22);\n    }\n\n    .hit-row.is-eliminated .hit-term {\n      text-decoration: line-through;\n      text-decoration-color: var(--red);\n    }\n\n    .hit-term {\n      font-family: var(--font-mono);\n      font-weight: 700;\n      color: var(--text-main);\n    }\n\n    .hit-emos {\n      display: inline-flex;\n      align-items: center;\n      gap: 3px;\n      font-size: 0.88rem;\n    }\n\n    .mini-struck {\n      opacity: 0.42;\n      text-decoration: line-through;\n      text-decoration-color: var(--red);\n      filter: grayscale(0.4);\n    }\n\n    /* =========================================================================\n       \u2728 KEYFRAME ANIMATIONS\n       ========================================================================= */\n    @keyframes popIn {\n      from { opacity: 0; transform: scale(0.95) translateY(3px); }\n      to { opacity: 1; transform: scale(1) translateY(0); }\n    }\n\n    @keyframes slideIn {\n      from { opacity: 0; transform: translateY(-6px); }\n      to { opacity: 1; transform: translateY(0); }\n    }\n\n    @keyframes kpiBump {\n      0% { transform: scale(1); }\n      45% { transform: scale(1.045); border-color: var(--cyan); }\n      100% { transform: scale(1); }\n    }\n\n    @keyframes optPulse {\n      0%, 100% { opacity: 1; }\n      50% { opacity: 0.82; }\n    }\n\n    @keyframes currentPulse {\n      0%, 100% { filter: brightness(1); }\n      50% { filter: brightness(1.14); }\n    }\n\n    @keyframes strikeAcross {\n      from { transform: scaleX(0) rotate(-14deg); }\n      to { transform: scaleX(1) rotate(-14deg); }\n    }\n\n    /* =========================================================================\n       \ud83d\udcf1 RESPONSIVE ADAPTATION\n       ========================================================================= */\n    @media (max-width: 940px) {\n      .main-grid {\n        grid-template-columns: 1fr;\n      }\n      .kpi-grid {\n        grid-template-columns: repeat(3, minmax(0, 1fr));\n      }\n    }\n\n    @media (max-width: 600px) {\n      .app-shell { padding: 0; }\n      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n      .kbd-hint { display: none; }\n      .ruler-pct { display: none; }\n      .block-chars { font-size: 0.68rem; letter-spacing: 0; }\n      .block-meta { font-size: 0.65rem; }\n      .split-block { padding: 5px 2px; min-height: 44px; }\n      .summary-winners { grid-template-columns: 1fr; }\n      .rarest-zones { grid-template-columns: 1fr; }\n      .opt-pill { min-width: 102px; font-size: 0.71rem; padding: 5px 8px; }\n    }\n  \n.wep-gadget-box {\n  background: transparent;\n  color: var(--text-main);\n  border: 1px solid var(--border-strong);\n  border-radius: 14px;\n  padding: 16px;\n}\n</style><div class=\"wep-gadget-box\">\n  <div class=\"app-shell\">\n\n    <!-- =====================================================================\n         1. KOMPAKTER HEADER & LIVE KPI-LEISTE\n         ===================================================================== -->\n    <header class=\"header-card\">\n      <div class=\"header-top\">\n        <div class=\"title-group\">\n          <h1>\n            <span>\ud83c\udfaf WEP Brute-Force Visualizer</span>\n            <span class=\"title-badge\">Ohne CLDR-Seeding</span>\n          </h1>\n          <p>Prefix-Split DFS \u2013 alle Optimierungen in einem authentischen Durchlauf</p>\n        </div>\n\n        <div class=\"dict-pill\" title=\"Mini-W\u00f6rterbuch f\u00fcr diese Simulation. 'ast' sorgt am Knoten 'a' f\u00fcr echte Verzweigung und l\u00f6st die Differenzmengen-Vererbung live aus.\">\n          <span class=\"dict-label\">W\u00f6rterbuch:</span>\n          <span class=\"dict-item\">apfel \ud83c\udf4e</span>\n          <span class=\"dict-item\">apfelsine \ud83c\udf4a</span>\n          <span class=\"dict-item helper\">ast \ud83c\udf3f <span class=\"dict-hint\" title=\"Hilfswort im a-Zweig f\u00fcr Verzweigung & Differenzmenge\">*</span></span>\n        </div>\n      </div>\n\n      <div class=\"kpi-grid\">\n        <div class=\"kpi-card\" id=\"kpi-card-real\">\n          <span class=\"kpi-label\">\ud83d\udd0d Echte Queries (WEP)</span>\n          <span class=\"kpi-value c-cyan\" id=\"kpi-real\">0</span>\n          <span class=\"kpi-sub\">tats\u00e4chliche Suchaufrufe</span>\n        </div>\n        <div class=\"kpi-card\" id=\"kpi-card-naive\">\n          <span class=\"kpi-label\">\ud83d\udc22 Naiv (10 / Knoten)</span>\n          <span class=\"kpi-value c-muted\" id=\"kpi-naive\">0</span>\n          <span class=\"kpi-sub\">ohne Optimierung</span>\n        </div>\n        <div class=\"kpi-card\" id=\"kpi-card-skips\">\n          <span class=\"kpi-label\">\u26a1 0-Q-Skips (\u26a1 / \ud83e\udde9)</span>\n          <span class=\"kpi-value c-gold\" id=\"kpi-skips\">0</span>\n          <span class=\"kpi-sub\" id=\"kpi-skips-sub\">0 Ausschluss \u00b7 0 Diff.</span>\n        </div>\n        <div class=\"kpi-card\" id=\"kpi-card-dead\">\n          <span class=\"kpi-label\">\ud83d\uded1 Sackgassen (1 Q)</span>\n          <span class=\"kpi-value c-red\" id=\"kpi-dead\">0</span>\n          <span class=\"kpi-sub\">in 1 Query statt 10</span>\n        </div>\n        <div class=\"kpi-card\" id=\"kpi-card-save\">\n          <span class=\"kpi-label\">\ud83d\udcc9 Aktuelle Ersparnis</span>\n          <span class=\"kpi-value c-emerald\" id=\"kpi-save\">0,0 %</span>\n          <span class=\"kpi-sub\" id=\"kpi-save-sub\">0 Queries gespart</span>\n        </div>\n      </div>\n    </header>\n\n    <!-- =====================================================================\n         2. STEUERUNGSLEISTE & MEILENSTEIN-ZEITLEISTE\n         ===================================================================== -->\n    <section class=\"controls-card\" aria-label=\"Steuerung\">\n      <div class=\"controls-row\">\n        <div class=\"btn-group\">\n          <button id=\"btn-play\" class=\"btn-primary\" type=\"button\">\u25b6\ufe0f Play</button>\n          <button id=\"btn-step\" class=\"btn-step\" type=\"button\">\u23ed\ufe0f +1 Schritt</button>\n          <button id=\"btn-reset\" class=\"btn-reset\" type=\"button\">\ud83d\udd04 Reset</button>\n        </div>\n\n        <div class=\"controls-meta\">\n          <span class=\"step-counter\" id=\"step-counter\">Schritt 1 / 1</span>\n          <div class=\"speed-group\" role=\"group\" aria-label=\"Abspielgeschwindigkeit\">\n            <button class=\"speed-btn\" data-speed=\"0.7\" type=\"button\">0.7\u00d7</button>\n            <button class=\"speed-btn active\" data-speed=\"1\" type=\"button\">1\u00d7</button>\n            <button class=\"speed-btn\" data-speed=\"2\" type=\"button\">2\u00d7</button>\n            <button class=\"speed-btn\" data-speed=\"4\" type=\"button\">4\u00d7</button>\n          </div>\n          <span class=\"kbd-hint\">\n            <kbd>Space</kbd> Play \u00b7 <kbd>\u2192</kbd> +1 \u00b7 <kbd>R</kbd> Reset\n          </span>\n        </div>\n      </div>\n\n      <div class=\"timeline-wrap\">\n        <div class=\"timeline-track\" id=\"timeline-track\" title=\"Klicken zum Springen\">\n          <div class=\"timeline-fill\" id=\"timeline-fill\"></div>\n          <!-- Meilenstein-Punkte werden per JS eingesetzt -->\n        </div>\n      </div>\n    </section>\n\n    <!-- =====================================================================\n         3. LIVE-OPTIMIERUNGS-LEISTE (7 BADGES)\n         ===================================================================== -->\n    <section class=\"opt-strip\" aria-label=\"Aktive Optimierungen\">\n      <div class=\"opt-pill\" data-opt=\"rarest\" title=\"Seltenste Buchstaben zuerst links einsortieren, damit leere Bl\u00f6cke fr\u00fch eliminiert werden.\">\ud83d\udcca Rarest-First</div>\n      <div class=\"opt-pill\" data-opt=\"batch\" title=\"Mehrere Kandidaten mit Leerzeichen in 1 einzigen WhatsApp-Suchaufruf b\u00fcndeln.\">\ud83d\udce6 Sammel-Abfrage</div>\n      <div class=\"opt-pill\" data-opt=\"split\" title=\"Asymmetrische Teilung im Goldenen Schnitt (62 % seltene links / 38 % h\u00e4ufige rechts).\">\ud83d\udcd0 62/38 Split</div>\n      <div class=\"opt-pill\" data-opt=\"exclusion\" title=\"Empty-Branch Exclusion: Ist der linke Block leer, erbt der rechte die Eltern-Treffer (0 Queries).\">\u26a1 Ausschluss (0 Q)</div>\n      <div class=\"opt-pill\" data-opt=\"missing\" title=\"Cascading Missing-Set Pruning: Fehlende Emojis des Elternblocks werden an den rechten Block vererbt (0 Queries).\">\ud83e\udde9 Differenzmenge (0 Q)</div>\n      <div class=\"opt-pill\" data-opt=\"deadend\" title=\"0 Treffer in der 10er-Sammel-Abfrage beenden einen gesamten Zweig sofort in 1 Query.\">\ud83d\uded1 Sackgasse (1 Q)</div>\n      <div class=\"opt-pill\" data-opt=\"dedup\" title=\"R\u00fcckw\u00e4rts-Deduplizierung: Emojis l\u00e4ngerer W\u00f6rter werden aus k\u00fcrzeren Teil-Pr\u00e4fixen gestrichen.\">\ud83e\uddf9 Deduplizierung</div>\n    </section>\n\n    <!-- =====================================================================\n         4. HAUPTB\u00dcHNE (2-SPALTIGES GRID)\n         ===================================================================== -->\n    <main class=\"main-grid\">\n      <!-- LINKE HAUPTSPALTE -->\n      <div class=\"stage-left\">\n        <!-- a) Erkl\u00e4rungs-Banner -->\n        <section class=\"card explain-banner\" id=\"explain-banner\">\n          <div class=\"explain-header\">\n            <span class=\"phase-tag\" id=\"phase-tag\">Initialisierung</span>\n            <span class=\"prefix-badge\" id=\"prefix-badge\">Pr\u00e4fix: \u201e\u201c</span>\n          </div>\n          <div class=\"explain-title\" id=\"explain-title\">Lade Simulation\u2026</div>\n          <p class=\"explain-text\" id=\"explain-text\"></p>\n        </section>\n\n        <!-- b) Simulierte Such-Leitung -->\n        <section class=\"search-pipe\" id=\"search-pipe\" aria-label=\"Simulierter WhatsApp-Suchaufruf\">\n          <div class=\"pipe-top\">\n            <span>\ud83d\udce1 WhatsApp emojiSearch()-Aufruf</span>\n            <span class=\"pipe-cost\" id=\"pipe-cost\">0 Queries</span>\n          </div>\n          <div class=\"pipe-body\" id=\"pipe-body\"></div>\n        </section>\n\n        <!-- c) Animierte Split-Arena -->\n        <section class=\"card arena-card\">\n          <div class=\"arena-head\">\n            <h2 class=\"section-title\" id=\"arena-title\">\ud83c\udf3f Rekursive Split-Arena</h2>\n            <div class=\"arena-legend\" id=\"arena-legend\">\n              <span class=\"leg-item\"><span class=\"leg-dot\" style=\"background:var(--cyan)\"></span>Aktiv</span>\n              <span class=\"leg-item\"><span class=\"leg-dot\" style=\"background:var(--emerald)\"></span>Treffer</span>\n              <span class=\"leg-item\"><span class=\"leg-dot\" style=\"background:var(--gold)\"></span>Ausschluss (0 Q)</span>\n              <span class=\"leg-item\"><span class=\"leg-dot\" style=\"background:var(--violet)\"></span>Differenz (0 Q)</span>\n              <span class=\"leg-item\"><span class=\"leg-dot\" style=\"background:var(--red)\"></span>Eliminiert</span>\n            </div>\n          </div>\n\n          <div id=\"arena-content\"></div>\n        </section>\n      </div>\n\n      <!-- RECHTE SEITENLEISTE -->\n      <aside class=\"stage-right\">\n        <!-- a) DFS-Stack (LIFO) -->\n        <section class=\"card\">\n          <div class=\"side-card-head\">\n            <h2 class=\"section-title\">\ud83d\udcda DFS-Stack (LIFO)</h2>\n            <span class=\"count-pill\" id=\"stack-count\">0 wartend</span>\n          </div>\n          <div class=\"stack-list\" id=\"stack-list\"></div>\n        </section>\n\n        <!-- b) Gefundene Treffer -->\n        <section class=\"card\">\n          <div class=\"side-card-head\">\n            <h2 class=\"section-title\" id=\"hits-title\">\ud83c\udfaf Roh-Treffer</h2>\n            <span class=\"count-pill\" id=\"hits-count\">0 Eintr\u00e4ge</span>\n          </div>\n          <div class=\"hits-list\" id=\"hits-list\"></div>\n        </section>\n        <section class=\"card side-card\" id=\"opt-counter-card\">\n          <div class=\"side-card-head\">\n            <h2 class=\"section-title\">⚡ Optimierungs-Zähler</h2>\n            <span class=\"count-pill\" id=\"opt-total-pill\">0×</span>\n          </div>\n          <div class=\"opt-counter-list\" id=\"opt-counter-list\" style=\"display:flex;flex-direction:column;gap:5px;font-size:0.78rem;\"></div>\n        </section>\n      </aside>\n    </main>\n\n  </div>\n\n  </div>";
+  
+    (function () {
+      'use strict';
+
+      // =======================================================================
+      // 1. KONFIGURATION & AUTHENTISCHES MINI-WÖRTERBUCH
+      // =======================================================================
+      const MINI_DICT = [
+        { keyword: 'apfel', emoji: '🍎' },
+        { keyword: 'apfelsine', emoji: '🍊' },
+        { keyword: 'ast', emoji: '🌿' }
+      ];
+
+      // 10 Zeichen sortiert nach deutscher Buchstabenhäufigkeit (Rarest-First)
+      const ALPHABET_META = [
+        { ch: 'q', pct: 0.02 },
+        { ch: 'p', pct: 0.8 },
+        { ch: 'f', pct: 1.7 },
+        { ch: 'l', pct: 3.4 },
+        { ch: 't', pct: 6.2 },
+        { ch: 'a', pct: 6.5 },
+        { ch: 's', pct: 7.3 },
+        { ch: 'i', pct: 7.6 },
+        { ch: 'n', pct: 9.8 },
+        { ch: 'e', pct: 17.4 }
+      ];
+
+      const DYNAMIC_CHARS = ALPHABET_META.map(item => item.ch);
+      const CHAR_INDEX = new Map(DYNAMIC_CHARS.map((ch, idx) => [ch, idx]));
+
+      // Simulierte WhatsApp Präfix-ODER-Suche (Multi-Word Batch Query)
+      function runSearch(query) {
+        const tokens = query.trim().split(/\s+/).filter(Boolean);
+        if (tokens.length === 0) return [];
+        const matched = [];
+        const seen = new Set();
+        for (let i = 0; i < MINI_DICT.length; i++) {
+          const entry = MINI_DICT[i];
+          for (let t = 0; t < tokens.length; t++) {
+            if (entry.keyword.startsWith(tokens[t])) {
+              if (!seen.has(entry.emoji)) {
+                seen.add(entry.emoji);
+                matched.push(entry.emoji);
+              }
+              break;
+            }
+          }
+        }
+        return matched;
+      }
+
+      // Exakte WEP-Split-Funktion im Goldenen Schnitt (0.618)
+      function splitTokens(tokens) {
+        const len = tokens.length;
+        const splitIdx = Math.max(1, Math.min(len - 1, Math.floor(len * 0.618)));
+        return [tokens.slice(0, splitIdx), tokens.slice(splitIdx)];
+      }
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // =======================================================================
+      // 2. DETERMINISTISCHE TIMELINE-ERZEUGUNG (EXAKTE WEP-LOGIK OHNE SEEDING)
+      // =======================================================================
+      function buildSimulationTimeline() {
+        const steps = [];
+        const rawHits = new Map();
+        const stack = [];
+
+        const kpi = {
+          realQueries: 0,
+          naiveQueries: 0,
+          exclusionSkips: 0,
+          missingSkips: 0,
+          deadEnds: 0
+        };
+
+        let firstExclusionMarked = false;
+        let cascadeApfMarked = false;
+        let cascadeApfelsinMarked = false;
+
+        function snapshotHits(newlyAddedTerm = null) {
+          const list = [];
+          for (const [term, emojis] of rawHits.entries()) {
+            list.push({
+              term,
+              emojis: emojis.slice(),
+              removedEmojis: [],
+              status: term === newlyAddedTerm ? 'new' : 'raw'
+            });
+          }
+          return list;
+        }
+
+        function pushStep(payload) {
+          steps.push({
+            index: steps.length,
+            phase: payload.phase,
+            theme: payload.theme || 'cyan',
+            activeOpts: payload.activeOpts || [],
+            prefix: payload.prefix !== undefined ? payload.prefix : '',
+            phaseLabel: payload.phaseLabel || 'Prefix-Split DFS',
+            title: payload.title,
+            explanation: payload.explanation,
+            queryBox: payload.queryBox,
+            treeBlocks: payload.treeBlocks ? payload.treeBlocks.map(b => ({
+              ...b,
+              chars: b.chars.slice(),
+              tokens: b.tokens.slice(),
+              emojis: b.emojis.slice()
+            })) : null,
+            activeBlockId: payload.activeBlockId || null,
+            dedupRows: payload.dedupRows ? payload.dedupRows.map(r => ({
+              ...r,
+              originalEmojis: r.originalEmojis.slice(),
+              removedEmojis: r.removedEmojis.slice(),
+              keptEmojis: r.keptEmojis.slice()
+            })) : null,
+            stack: stack.slice(),
+            hits: payload.hitsOverride || snapshotHits(payload.newlyAddedTerm || null),
+            kpis: { ...kpi },
+            milestone: payload.milestone || null
+          });
+        }
+
+        // --- SCHRITT 0: RAREST-FIRST INITIALISIERUNG ---
+        pushStep({
+          phase: 'init',
+          theme: 'cyan',
+          activeOpts: ['rarest'],
+          prefix: '',
+          phaseLabel: 'Vorbereitung · Rarest-First',
+          title: 'Alphabet nach Buchstabenhäufigkeit sortiert (seltenste zuerst)',
+          explanation:
+            'WEP sortiert die 10 Zeichen aufsteigend nach Häufigkeit (<span class="hl-cyan">q, p, f, l, t, a</span> links · <span class="hl-gold">s, i, n, e</span> rechts). ' +
+            'So landen seltene Buchstaben im größeren 62 %-Block und werden oft in 1 Query komplett eliminiert – das löst <strong>0-Query-Skips</strong> für häufige Buchstaben rechts aus. ' +
+            '<em>Hinweis:</em> <span class="hl-violet">ast 🌿</span> dient als kurzes Hilfswort im a-Zweig, um Verzweigung & Differenzmengen-Vererbung live zu zeigen.',
+          queryBox: {
+            type: 'info',
+            costLabel: '0 Queries',
+            text: 'Alphabet vorbereitet: [q, p, f, l, t, a | s, i, n, e] – Start der reinen Brute-Force-Suche ab Wurzel „“'
+          },
+          milestone: { label: '📊 Rarest-First Sortierung', color: '#53bdeb' }
+        });
+
+        // --- PHASE 1 & 2: REINER PREFIX-SPLIT DFS (OHNE CLDR-SEEDING) ---
+        function exploreNode(prefix) {
+          kpi.naiveQueries += DYNAMIC_CHARS.length;
+
+          const candidateTokens = DYNAMIC_CHARS.map(ch => prefix + ch);
+          const treeBlocks = [];
+          const blockMap = new Map();
+          let blockSeq = 0;
+
+          function ensureBlock(depth, startIdx, tokens) {
+            const key = `${depth}:${startIdx}:${tokens.length}`;
+            if (blockMap.has(key)) return blockMap.get(key);
+            const chars = tokens.map(t => t.slice(prefix.length));
+            const block = {
+              id: `b${++blockSeq}`,
+              depth,
+              colStart: startIdx + 1,
+              colSpan: tokens.length,
+              chars,
+              tokens: tokens.slice(),
+              status: 'pending',
+              emojis: [],
+              badge: 'wartet'
+            };
+            blockMap.set(key, block);
+            treeBlocks.push(block);
+            return block;
+          }
+
+          function findValidChildren(tokens, depth, startIdx, knownFound = null, guaranteedMinFound = null, missingMeta = null) {
+            if (tokens.length === 0) return [];
+            const block = ensureBlock(depth, startIdx, tokens);
+            const prefixDisp = prefix === '' ? 'Wurzel „“' : `„${prefix}“`;
+
+            // BLATTKNOTEN (1 einzelnes Token)
+            if (tokens.length === 1) {
+              const token = tokens[0];
+              if (knownFound) {
+                kpi.exclusionSkips++;
+                rawHits.set(token, knownFound.slice());
+                block.status = 'skip-exclusion';
+                block.emojis = knownFound.slice();
+                block.badge = `⚡ 0 Q ${knownFound.join('')}`;
+
+                pushStep({
+                  phase: 'dfs',
+                  theme: 'gold',
+                  activeOpts: ['exclusion'],
+                  prefix,
+                  phaseLabel: `DFS · Knoten ${prefixDisp}`,
+                  title: `Blatt „${token}“ per Ausschlussverfahren bestätigt (0 Queries!)`,
+                  explanation:
+                    `Der Geschwister-Kandidat lieferte 0 Treffer. Da der Elternblock <span class="hl-gold">${knownFound.join(' ')}</span> enthielt, ` +
+                    `muss <strong>„${token}“</strong> zwingend der Treffer sein – die Einzelabfrage wird komplett übersprungen!`,
+                  queryBox: {
+                    type: 'skip-exclusion',
+                    costLabel: '0 Queries',
+                    banner: `⚡ QUERY ÜBERSPRUNGEN (0 Queries – Blatt-Ausschlussverfahren)`,
+                    result: knownFound.slice(),
+                    detail: `Treffer „${token}“ direkt geerbt`
+                  },
+                  treeBlocks,
+                  activeBlockId: block.id,
+                  newlyAddedTerm: token
+                });
+                return [token];
+              }
+
+              // Normale Blatt-Query
+              kpi.realQueries++;
+              const tokenHits = runSearch(token);
+              if (tokenHits.length > 0) {
+                rawHits.set(token, tokenHits.slice());
+                block.status = 'hit';
+                block.emojis = tokenHits.slice();
+                block.badge = tokenHits.join('');
+                pushStep({
+                  phase: 'dfs',
+                  theme: 'emerald',
+                  activeOpts: [],
+                  prefix,
+                  phaseLabel: `DFS · Knoten ${prefixDisp}`,
+                  title: `Einzel-Treffer gefunden: „${token}“ → ${tokenHits.join(' ')}`,
+                  explanation:
+                    `Einzelabfrage für den Kandidaten <strong>„${token}“</strong> bestätigt den Treffer <span class="hl-emerald">${tokenHits.join(' ')}</span> ` +
+                    `und speichert ihn in der Trefferliste.`,
+                  queryBox: {
+                    type: 'query',
+                    costLabel: '+1 Query',
+                    queryText: token,
+                    result: tokenHits.slice()
+                  },
+                  treeBlocks,
+                  activeBlockId: block.id,
+                  newlyAddedTerm: token
+                });
+                return [token];
+              } else {
+                block.status = 'empty';
+                block.emojis = [];
+                block.badge = '✗';
+                pushStep({
+                  phase: 'dfs',
+                  theme: 'red',
+                  activeOpts: [],
+                  prefix,
+                  phaseLabel: `DFS · Knoten ${prefixDisp}`,
+                  title: `Blatt „${token}“ ist leer → eliminiert`,
+                  explanation:
+                    `Einzelabfrage für <strong>„${token}“</strong> ergibt keine Emojis. Falls noch ein rechter Geschwister-Block wartet, ` +
+                    `kann nun das Ausschlussverfahren greifen.`,
+                  queryBox: {
+                    type: 'query',
+                    costLabel: '+1 Query',
+                    queryText: token,
+                    result: []
+                  },
+                  treeBlocks,
+                  activeBlockId: block.id
+                });
+                return [];
+              }
+            }
+
+            // MEHR-TOKEN-BLOCK (Sammel-Abfrage oder 0-Q-Skip)
+            let found = knownFound;
+            const chunks = splitTokens(tokens);
+            const leftLen = chunks[0].length;
+            const rightLen = chunks[1].length;
+
+            if (!found && !guaranteedMinFound) {
+              kpi.realQueries++;
+              const queryStr = tokens.join(' ');
+              found = runSearch(queryStr);
+
+              if (found.length === 0) {
+                block.status = 'empty';
+                block.emojis = [];
+                const isRootDeadEnd = (depth === 0);
+
+                if (isRootDeadEnd) {
+                  kpi.deadEnds++;
+                  block.badge = '🛑 Sackgasse';
+                  pushStep({
+                    phase: 'dfs',
+                    theme: 'red',
+                    activeOpts: ['batch', 'deadend'],
+                    prefix,
+                    phaseLabel: `DFS · Knoten ${prefixDisp}`,
+                    title: `Sackgasse bei „${prefix}“ in 1 einzigen Query erkannt!`,
+                    explanation:
+                      `Die Sammel-Abfrage prüft alle 10 Folgezeichen von <strong>„${prefix}“</strong> gleichzeitig und liefert <span class="hl-red">0 Treffer</span>. ` +
+                      `Damit ist der gesamte Zweig in nur <strong>1 Query statt 10</strong> als Sackgasse erledigt!`,
+                    queryBox: {
+                      type: 'query',
+                      costLabel: '+1 Query (9 gespart)',
+                      queryText: queryStr,
+                      result: [],
+                      isDeadEnd: true
+                    },
+                    treeBlocks,
+                    activeBlockId: block.id,
+                    milestone: { label: `🛑 Sackgasse „${prefix}“ (1 Q)`, color: '#ea4335' }
+                  });
+                } else {
+                  block.badge = `✗ (${tokens.length} weg)`;
+                  pushStep({
+                    phase: 'dfs',
+                    theme: 'red',
+                    activeOpts: ['batch'],
+                    prefix,
+                    phaseLabel: `DFS · Knoten ${prefixDisp}`,
+                    title: `${tokens.length}er-Block [${block.chars.join(' ')}] in 1 Query eliminiert`,
+                    explanation:
+                      `Die Sammel-Abfrage für <strong>${tokens.length} Kandidaten</strong> liefert <span class="hl-red">[]</span> – alle ${tokens.length} Zeichen werden ` +
+                      `auf einen Schlag gestrichen, ohne sie einzeln abzufragen.`,
+                    queryBox: {
+                      type: 'query',
+                      costLabel: '+1 Query',
+                      queryText: queryStr,
+                      result: []
+                    },
+                    treeBlocks,
+                    activeBlockId: block.id
+                  });
+                }
+                return [];
+              }
+
+              // Sammel-Abfrage hatte Treffer -> 62/38 Split vorbereiten
+              block.status = 'hit';
+              block.emojis = found.slice();
+              block.badge = `${found.join('')} · ${leftLen}|${rightLen}`;
+              ensureBlock(depth + 1, startIdx, chunks[0]);
+              ensureBlock(depth + 1, startIdx + leftLen, chunks[1]);
+
+              pushStep({
+                phase: 'dfs',
+                theme: 'cyan',
+                activeOpts: ['batch', 'split'],
+                prefix,
+                phaseLabel: `DFS · Knoten ${prefixDisp}`,
+                title: `Sammel-Abfrage (${tokens.length} Tokens) → ${found.join(' ')} · 62/38 Split`,
+                explanation:
+                  `1 Sammel-Abfrage findet <span class="hl-emerald">${found.join(' ')}</span> im ${tokens.length}er-Block. ` +
+                  `WEP teilt im Goldenen Schnitt (0,618) asymmetrisch in <span class="hl-cyan">${leftLen} seltene (links)</span> und ` +
+                  `<span class="hl-gold">${rightLen} häufigere (rechts)</span>.`,
+                queryBox: {
+                  type: 'query',
+                  costLabel: '+1 Query',
+                  queryText: queryStr,
+                  result: found.slice()
+                },
+                treeBlocks,
+                activeBlockId: block.id
+              });
+            } else if (knownFound) {
+              // AUSSCHLUSSVERFAHREN (Empty-Branch Exclusion)
+              kpi.exclusionSkips++;
+              block.status = 'skip-exclusion';
+              block.emojis = knownFound.slice();
+              block.badge = `⚡ 0 Q · ${leftLen}|${rightLen}`;
+              ensureBlock(depth + 1, startIdx, chunks[0]);
+              ensureBlock(depth + 1, startIdx + leftLen, chunks[1]);
+
+              let milestone = null;
+              if (!firstExclusionMarked) {
+                firstExclusionMarked = true;
+                milestone = { label: '⚡ Erstes Ausschlussverfahren (0 Q)', color: '#ffd700' };
+              } else if (prefix === 'apf' && !cascadeApfMarked) {
+                cascadeApfMarked = true;
+                milestone = { label: '⚡ 3× Ausschluss-Kaskade („apf“)', color: '#ffd700' };
+              } else if (prefix === 'apfelsin' && !cascadeApfelsinMarked) {
+                cascadeApfelsinMarked = true;
+                milestone = { label: '⚡ 3× Ausschluss-Kaskade („apfelsin“)', color: '#ffd700' };
+              }
+
+              pushStep({
+                phase: 'dfs',
+                theme: 'gold',
+                activeOpts: ['exclusion', 'split'],
+                prefix,
+                phaseLabel: `DFS · Knoten ${prefixDisp}`,
+                title: `Ausschlussverfahren: [${block.chars.join(' ')}] erbt ${knownFound.join(' ')} (0 Queries!)`,
+                explanation:
+                  `Der linke Geschwister-Block war komplett leer. Deshalb müssen alle Eltern-Treffer <span class="hl-gold">${knownFound.join(' ')}</span> ` +
+                  `zwingend in diesem rechten Block stecken – <strong>Sammel-Abfrage gespart (0 Q)</strong>, direkter ${leftLen}|${rightLen}-Split!`,
+                queryBox: {
+                  type: 'skip-exclusion',
+                  costLabel: '0 Queries',
+                  banner: `⚡ QUERY ÜBERSPRUNGEN (0 Queries – Ausschlussverfahren)`,
+                  result: knownFound.slice(),
+                  detail: `Block [${block.chars.join(' ')}] direkt geteilt (${leftLen} | ${rightLen})`
+                },
+                treeBlocks,
+                activeBlockId: block.id,
+                milestone
+              });
+            } else if (guaranteedMinFound) {
+              // DIFFERENZMENGEN-VERERBUNG (Cascading Missing-Set Pruning)
+              kpi.missingSkips++;
+              block.status = 'skip-missing';
+              block.emojis = guaranteedMinFound.slice();
+              block.badge = `🧩 0 Q · ${leftLen}|${rightLen}`;
+              ensureBlock(depth + 1, startIdx, chunks[0]);
+              ensureBlock(depth + 1, startIdx + leftLen, chunks[1]);
+
+              const pStr = missingMeta ? missingMeta.parentEmojis.join(' ') : '';
+              const lStr = missingMeta ? missingMeta.leftEmojis.join(' ') : '';
+              const mStr = guaranteedMinFound.join(' ');
+
+              pushStep({
+                phase: 'dfs',
+                theme: 'violet',
+                activeOpts: ['missing', 'split'],
+                prefix,
+                phaseLabel: `DFS · Knoten ${prefixDisp}`,
+                title: `Differenzmengen-Vererbung: [${block.chars.join(' ')}] erbt ${mStr} (0 Queries!)`,
+                explanation:
+                  `Elternblock hatte <span class="hl-cyan">[${pStr}]</span>, linker Block fand nur <span class="hl-emerald">[${lStr}]</span>. ` +
+                  `Die Differenzmenge <span class="hl-violet">[${mStr}]</span> fehlt noch und muss zwingend rechts liegen – ` +
+                  `<strong>Batch-Query übersprungen (0 Q)</strong>, direkter ${leftLen}|${rightLen}-Split!`,
+                queryBox: {
+                  type: 'skip-missing',
+                  costLabel: '0 Queries',
+                  banner: `🧩 QUERY ÜBERSPRUNGEN (0 Queries – Differenzmenge [${mStr}])`,
+                  result: guaranteedMinFound.slice(),
+                  detail: `[${pStr}] − [${lStr}] = [${mStr}]`
+                },
+                treeBlocks,
+                activeBlockId: block.id,
+                milestone: { label: `🧩 Differenzmenge am Knoten „${prefix}“`, color: '#c084fc' }
+              });
+            }
+
+            const activeFound = found || guaranteedMinFound;
+            const validChildren = [];
+
+            for (let i = 0; i < chunks.length; i++) {
+              const isLastChunk = (i === chunks.length - 1);
+              const chunkStartIdx = i === 0 ? startIdx : startIdx + leftLen;
+
+              // Empty-branch exclusion
+              const passDownFound = (isLastChunk && validChildren.length === 0) ? found : null;
+
+              // Cascading missing-set pruning
+              let passDownMinFound = null;
+              let nextMissingMeta = null;
+              if (isLastChunk && !passDownFound && activeFound && chunks[i].length > 1) {
+                if (validChildren.length === 0) {
+                  passDownMinFound = activeFound;
+                  nextMissingMeta = { parentEmojis: activeFound, leftEmojis: [], missing: activeFound };
+                } else {
+                  const leftUnion = new Set();
+                  for (let j = 0; j < validChildren.length; j++) {
+                    const h = rawHits.get(validChildren[j]);
+                    if (h) {
+                      for (let k = 0; k < h.length; k++) leftUnion.add(h[k]);
+                    }
+                  }
+                  const missing = [];
+                  for (let k = 0; k < activeFound.length; k++) {
+                    if (!leftUnion.has(activeFound[k])) missing.push(activeFound[k]);
+                  }
+                  if (missing.length > 0) {
+                    passDownMinFound = missing;
+                    nextMissingMeta = {
+                      parentEmojis: activeFound,
+                      leftEmojis: Array.from(leftUnion),
+                      missing
+                    };
+                  }
+                }
+              }
+
+              const subHits = findValidChildren(chunks[i], depth + 1, chunkStartIdx, passDownFound, passDownMinFound, nextMissingMeta);
+              for (let s = 0; s < subHits.length; s++) validChildren.push(subHits[s]);
+            }
+
+            return validChildren;
+          }
+
+          const validChildren = findValidChildren(candidateTokens, 0, 0, null, null, null);
+
+          // LIFO-Push in umgekehrter Reihenfolge (exakt wie in WEP)
+          for (let i = validChildren.length - 1; i >= 0; i--) {
+            stack.push(validChildren[i]);
+          }
+
+          // Bei echter Verzweigung (> 1 Kind, z. B. am Knoten "a") den Stack-Push explizit zeigen
+          if (validChildren.length > 1) {
+            pushStep({
+              phase: 'dfs',
+              theme: 'cyan',
+              activeOpts: [],
+              prefix,
+              phaseLabel: `DFS · Verzweigung bei „${prefix}“`,
+              title: `Knoten „${prefix}“ fertig → ${validChildren.length} Zweige auf den LIFO-Stack`,
+              explanation:
+                `WEP pusht die gefundenen Kinder rückwärts auf den Stack: erst <strong>„${validChildren[validChildren.length - 1]}“</strong>, ` +
+                `dann <span class="hl-cyan">„${validChildren[0]}“</span> obenauf. Dank Tiefensuche (LIFO) wird erst der komplette ` +
+                `<strong>„${validChildren[0]}“</strong>-Ast bis zur Sackgasse erkundet.`,
+              queryBox: {
+                type: 'info',
+                costLabel: '0 Queries',
+                text: `Stack-Push (LIFO): [${stack.join(', ')}] → nächstes Präfix: „${stack[stack.length - 1]}“`
+              },
+              treeBlocks,
+              activeBlockId: null
+            });
+          }
+        }
+
+        // Start an der Wurzel ""
+        exploreNode('');
+
+        // Exhaustive DFS-Schleife (LIFO)
+        while (stack.length > 0) {
+          const current = stack.pop();
+          exploreNode(current);
+        }
+
+        // --- PHASE 3: RÜCKWÄRTS-DEDUPLIZIERUNG (cleanAndDeduplicate) ---
+        const sortedTerms = Array.from(rawHits.keys()).sort((a, b) => (b.length - a.length) || a.localeCompare(b));
+        const dedupState = sortedTerms.map(term => ({
+          term,
+          originalEmojis: rawHits.get(term).slice(),
+          removedEmojis: [],
+          keptEmojis: rawHits.get(term).slice(),
+          status: 'pending'
+        }));
+
+        function makeDedupSidebarHits() {
+          return dedupState.map(r => ({
+            term: r.term,
+            emojis: r.keptEmojis.slice(),
+            removedEmojis: r.removedEmojis.slice(),
+            status: r.status === 'kept' ? 'kept' : (r.status === 'eliminated' ? 'eliminated' : 'raw')
+          }));
+        }
+
+        // Schritt D0: Sortierung nach Länge absteigend
+        pushStep({
+          phase: 'dedup',
+          theme: 'emerald',
+          activeOpts: ['dedup'],
+          prefix: '—',
+          phaseLabel: 'Abschluss · Rückwärts-Deduplizierung',
+          title: `Alle ${sortedTerms.length} Roh-Treffer nach Länge absteigend sortiert`,
+          explanation:
+            `Der DFS-Stack ist leer – alle Treffer liegen im RAM. Jetzt startet <code>cleanAndDeduplicate()</code> ohne weitere Queries: ` +
+            `Von <span class="hl-emerald">„apfelsine“ (9 Zeichen)</span> rückwärts bis <strong>„a“ (1 Zeichen)</strong> werden Emojis längerer Wörter aus kürzeren Teil-Präfixen gestrichen.`,
+          queryBox: {
+            type: 'info',
+            costLabel: '0 Queries (RAM)',
+            text: `cleanAndDeduplicate(): ${sortedTerms.length} Roh-Präfixe absteigend nach Länge sortiert`
+          },
+          dedupRows: dedupState,
+          hitsOverride: makeDedupSidebarHits(),
+          milestone: { label: '🧹 Rückwärts-Deduplizierung', color: '#00a884' }
+        });
+
+        // Exakte WEP-Logik von cleanAndDeduplicate mit didaktisch gruppierten Schritten
+        const coveredByDescendants = new Map();
+
+        function applyDedupForTerm(row) {
+          const term = row.term;
+          const termEmojis = row.originalEmojis;
+          const descSet = coveredByDescendants.get(term);
+
+          for (let len = 1; len < term.length; len++) {
+            const pref = term.slice(0, len);
+            if (rawHits.has(pref)) {
+              if (!coveredByDescendants.has(pref)) coveredByDescendants.set(pref, new Set());
+              const pSet = coveredByDescendants.get(pref);
+              termEmojis.forEach(e => pSet.add(e));
+            }
+          }
+
+          const removed = [];
+          const kept = [];
+          for (const e of termEmojis) {
+            if (descSet && descSet.has(e)) removed.push(e);
+            else kept.push(e);
+          }
+          row.removedEmojis = removed;
+          row.keptEmojis = kept;
+          row.status = kept.length > 0 ? 'kept' : 'eliminated';
+        }
+
+        // D1: "apfelsine" behalten & 🍊 nach unten markieren
+        applyDedupForTerm(dedupState[0]); // apfelsine
+        pushStep({
+          phase: 'dedup',
+          theme: 'emerald',
+          activeOpts: ['dedup'],
+          prefix: 'apfelsine',
+          phaseLabel: 'Deduplizierung · Schritt 1 / 5',
+          title: '„apfelsine“ (🍊) hat keinen längeren Nachfolger → behalten!',
+          explanation:
+            `<strong>„apfelsine“</strong> ist das längste Wort und behält <span class="hl-emerald">🍊</span>. ` +
+            `Gleichzeitig wird 🍊 als „abgedeckt“ für alle kürzeren Präfixe (<span class="hl-red">apfelsin … apfel … a</span>) vorgemerkt.`,
+          queryBox: {
+            type: 'info',
+            costLabel: '0 Queries (RAM)',
+            text: 'Behalten: apfelsine → 🍊 | Vererbe 🍊 als abgedeckt an alle Präfixe (apfelsin .. a)'
+          },
+          dedupRows: dedupState,
+          hitsOverride: makeDedupSidebarHits()
+        });
+
+        // D2: "apfelsin", "apfelsi", "apfels" verlieren 🍊 komplett -> gestrichen
+        for (const t of ['apfelsin', 'apfelsi', 'apfels']) {
+          const row = dedupState.find(r => r.term === t);
+          if (row) applyDedupForTerm(row);
+        }
+        pushStep({
+          phase: 'dedup',
+          theme: 'red',
+          activeOpts: ['dedup'],
+          prefix: 'apfels…',
+          phaseLabel: 'Deduplizierung · Schritt 2 / 5',
+          title: '„apfelsin“, „apfelsi“, „apfels“ verlieren 🍊 → komplett entfernt',
+          explanation:
+            `Diese drei Teil-Präfixe enthielten nur <span class="hl-red">🍊</span> – bereits vollständig durch <strong>„apfelsine“</strong> abgedeckt. ` +
+            `Ohne eigene Emojis werden sie sauber aus dem Datensatz gestrichen.`,
+          queryBox: {
+            type: 'info',
+            costLabel: '0 Queries (RAM)',
+            text: 'Gestrichen: apfelsin, apfelsi, apfels (0 eigene Emojis übrig)'
+          },
+          dedupRows: dedupState,
+          hitsOverride: makeDedupSidebarHits()
+        });
+
+        // D3: "apfel" [🍎, 🍊] -> 🍊 gestrichen, 🍎 bleibt!
+        const apfelRow = dedupState.find(r => r.term === 'apfel');
+        if (apfelRow) applyDedupForTerm(apfelRow);
+        pushStep({
+          phase: 'dedup',
+          theme: 'emerald',
+          activeOpts: ['dedup'],
+          prefix: 'apfel',
+          phaseLabel: 'Deduplizierung · Schritt 3 / 5',
+          title: '„apfel“ [🍎, 🍊] → 🍊 gestrichen, eigenes 🍎 bleibt erhalten!',
+          explanation:
+            `Bei <strong>„apfel“</strong> wird <span class="hl-red">🍊</span> durch „apfelsine“ gestrichen, aber <span class="hl-emerald">🍎</span> ist neu! ` +
+            `Darum bleibt exakt <strong>„apfel“ → 🍎</strong> bestehen und markiert nun auch 🍎 für alle kürzeren Präfixe (apfe … a).`,
+          queryBox: {
+            type: 'info',
+            costLabel: '0 Queries (RAM)',
+            text: 'Bereinigt: apfel [🍎, 🍊̶] → 🍎 | Vererbe 🍎 an Präfixe (apfe, apf, ap, a)'
+          },
+          dedupRows: dedupState,
+          hitsOverride: makeDedupSidebarHits()
+        });
+
+        // D4: "ast" [🌿] behalten!
+        const astRow = dedupState.find(r => r.term === 'ast');
+        if (astRow) applyDedupForTerm(astRow);
+        pushStep({
+          phase: 'dedup',
+          theme: 'emerald',
+          activeOpts: ['dedup'],
+          prefix: 'ast',
+          phaseLabel: 'Deduplizierung · Schritt 4 / 5',
+          title: '„ast“ (🌿) hat keinen längeren Nachfolger → behalten!',
+          explanation:
+            `Im zweiten Zweig besitzt <strong>„ast“</strong> keinen längeren Nachfolger, behält <span class="hl-emerald">🌿</span> ` +
+            `und markiert 🌿 als abgedeckt für <strong>„as“</strong> und <strong>„a“</strong>.`,
+          queryBox: {
+            type: 'info',
+            costLabel: '0 Queries (RAM)',
+            text: 'Behalten: ast → 🌿 | Vererbe 🌿 als abgedeckt an Präfixe (as, a)'
+          },
+          dedupRows: dedupState,
+          hitsOverride: makeDedupSidebarHits()
+        });
+
+        // D5: Restliche Teil-Präfixe ("apfe", "apf", "ap", "as", "a") entfernen
+        for (const row of dedupState) {
+          if (row.status === 'pending') applyDedupForTerm(row);
+        }
+        pushStep({
+          phase: 'dedup',
+          theme: 'red',
+          activeOpts: ['dedup'],
+          prefix: 'a…',
+          phaseLabel: 'Deduplizierung · Schritt 5 / 5',
+          title: '„apfe“, „apf“, „ap“, „as“, „a“ komplett abgedeckt → entfernt',
+          explanation:
+            `Alle verbleibenden kurzen Präfixe enthalten nur noch Emojis (<span class="hl-red">🍎, 🍊, 🌿</span>), die bereits von vollständigen Wörtern abgedeckt sind. ` +
+            `Übrig bleiben exakt die <strong>3 echten Keywords</strong>!`,
+          queryBox: {
+            type: 'info',
+            costLabel: '0 Queries (RAM)',
+            text: 'Gestrichen: apfe, apf, ap, as, a → Bereinigung abgeschlossen!'
+          },
+          dedupRows: dedupState,
+          hitsOverride: makeDedupSidebarHits()
+        });
+
+        // --- FINALE ERGEBNIS-ZUSAMMENFASSUNG ---
+        const savedCount = kpi.naiveQueries - kpi.realQueries;
+        const savedPct = ((savedCount / kpi.naiveQueries) * 100).toFixed(1).replace('.', ',');
+        const totalSkips = kpi.exclusionSkips + kpi.missingSkips;
+
+        pushStep({
+          phase: 'summary',
+          theme: 'emerald',
+          activeOpts: ['rarest', 'batch', 'split', 'exclusion', 'missing', 'deadend', 'dedup'],
+          prefix: 'Fertig',
+          phaseLabel: 'Endergebnis & Query-Bilanz',
+          title: `Geschafft! ${kpi.realQueries} statt ${kpi.naiveQueries} Queries (−${savedPct} %) – 3 exakte Keywords`,
+          explanation:
+            `Ohne ein einziges vorab importiertes Keyword hat die optimierte Brute-Force-Methode alle 3 Einträge fehlerfrei rekonstruiert ` +
+            `und dabei <span class="hl-emerald">${savedCount} Queries eingespart</span> (${totalSkips}× 0-Query-Skips + ${kpi.deadEnds}× 1-Query-Sackgassen).`,
+          queryBox: {
+            type: 'info',
+            costLabel: `${kpi.realQueries} / ${kpi.naiveQueries} Q`,
+            text: `Endergebnis: apfel 🍎 · apfelsine 🍊 · ast 🌿 | Ersparnis: ${savedPct} %`
+          },
+          dedupRows: dedupState,
+          hitsOverride: makeDedupSidebarHits().filter(h => h.status === 'kept'),
+          milestone: { label: '🏆 Ergebnis & Bilanz', color: '#00a884' }
+        });
+
+        return steps;
+      }
+
+      // =======================================================================
+      // 3. UI-STATE & RENDERING ENGINE
+      // =======================================================================
+      const TIMELINE = buildSimulationTimeline();
+      let currentIdx = 0;
+      let isPlaying = false;
+      let playTimer = null;
+      let speedMultiplier = 1;
+      let prevKpis = { realQueries: 0, naiveQueries: 0, skips: 0, deadEnds: 0 };
+
+      const BASE_INTERVAL_MS = 1350;
+
+      // DOM References
+      const els = {
+        btnPlay: shadow.getElementById('btn-play'),
+        btnStep: shadow.getElementById('btn-step'),
+        btnReset: shadow.getElementById('btn-reset'),
+        stepCounter: shadow.getElementById('step-counter'),
+        timelineTrack: shadow.getElementById('timeline-track'),
+        timelineFill: shadow.getElementById('timeline-fill'),
+        speedBtns: Array.from(shadow.querySelectorAll('.speed-btn')),
+        optPills: Array.from(shadow.querySelectorAll('.opt-pill')),
+
+        kpiReal: shadow.getElementById('kpi-real'),
+        kpiNaive: shadow.getElementById('kpi-naive'),
+        kpiSkips: shadow.getElementById('kpi-skips'),
+        kpiSkipsSub: shadow.getElementById('kpi-skips-sub'),
+        kpiDead: shadow.getElementById('kpi-dead'),
+        kpiSave: shadow.getElementById('kpi-save'),
+        kpiSaveSub: shadow.getElementById('kpi-save-sub'),
+        kpiCardReal: shadow.getElementById('kpi-card-real'),
+        kpiCardSkips: shadow.getElementById('kpi-card-skips'),
+        kpiCardDead: shadow.getElementById('kpi-card-dead'),
+
+        explainBanner: shadow.getElementById('explain-banner'),
+        phaseTag: shadow.getElementById('phase-tag'),
+        prefixBadge: shadow.getElementById('prefix-badge'),
+        explainTitle: shadow.getElementById('explain-title'),
+        explainText: shadow.getElementById('explain-text'),
+
+        searchPipe: shadow.getElementById('search-pipe'),
+        pipeCost: shadow.getElementById('pipe-cost'),
+        pipeBody: shadow.getElementById('pipe-body'),
+
+        arenaTitle: shadow.getElementById('arena-title'),
+        arenaLegend: shadow.getElementById('arena-legend'),
+        arenaContent: shadow.getElementById('arena-content'),
+
+        stackCount: shadow.getElementById('stack-count'),
+        stackList: shadow.getElementById('stack-list'),
+        hitsTitle: shadow.getElementById('hits-title'),
+        hitsCount: shadow.getElementById('hits-count'),
+        hitsList: shadow.getElementById('hits-list')
+      };
+
+      // Meilenstein-Punkte auf der Fortschrittsleiste initialisieren
+      const milestoneEls = [];
+      function initMilestoneDots() {
+        const total = Math.max(1, TIMELINE.length - 1);
+        TIMELINE.forEach((step, idx) => {
+          if (!step.milestone) return;
+          const pct = (idx / total) * 100;
+          const dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = 'milestone-dot';
+          if (pct < 12) dot.classList.add('tip-left');
+          else if (pct > 86) dot.classList.add('tip-right');
+          dot.style.left = `${pct}%`;
+          dot.style.backgroundColor = step.milestone.color;
+          dot.style.color = step.milestone.color;
+          dot.setAttribute('data-tip', `Schritt ${idx + 1}: ${step.milestone.label}`);
+          dot.setAttribute('aria-label', step.milestone.label);
+          dot.addEventListener('click', (e) => {
+            e.stopPropagation();
+            pausePlayback();
+            goToStep(idx);
+          });
+          els.timelineTrack.appendChild(dot);
+          milestoneEls.push({ idx, el: dot });
+        });
+      }
+
+      function triggerBump(cardEl) {
+        cardEl.classList.remove('bump');
+        void cardEl.offsetWidth;
+        cardEl.classList.add('bump');
+      }
+
+      function renderSearchPipe(qb) {
+        els.searchPipe.className = 'search-pipe';
+        els.pipeCost.className = 'pipe-cost';
+        els.pipeCost.textContent = qb.costLabel || '0 Queries';
+
+        if (qb.type === 'skip-exclusion') {
+          els.searchPipe.classList.add('pipe-skip-exclusion');
+          els.pipeCost.classList.add('zero');
+          els.pipeBody.innerHTML =
+            `<div class="skip-banner-main c-gold">${esc(qb.banner)}</div>` +
+            `<span class="pipe-result hit">geerbt: ${esc(qb.result.join(' '))}</span>`;
+        } else if (qb.type === 'skip-missing') {
+          els.searchPipe.classList.add('pipe-skip-missing');
+          els.pipeCost.classList.add('zero-violet');
+          els.pipeBody.innerHTML =
+            `<div class="skip-banner-main c-violet">${esc(qb.banner)}</div>` +
+            `<span class="pipe-result" style="background:var(--violet-bg);color:var(--violet);border:1px solid rgba(192,132,252,0.45);">${esc(qb.detail)}</span>`;
+        } else if (qb.type === 'query') {
+          if (qb.isDeadEnd) els.searchPipe.classList.add('pipe-deadend');
+          const hasHits = qb.result.length > 0;
+          const resHtml = hasHits
+            ? `<span class="pipe-result hit">→ [${esc(qb.result.join(' '))}]</span>`
+            : `<span class="pipe-result empty">→ [] (0 Treffer)</span>`;
+          els.pipeBody.innerHTML =
+            `<div class="pipe-query"><span class="fn-name">emojiSearch</span>(<span class="q-str">"${esc(qb.queryText)}"</span>)</div>` +
+            resHtml;
+        } else {
+          els.pipeBody.innerHTML = `<div class="pipe-query c-muted">${esc(qb.text)}</div>`;
+        }
+      }
+
+      function renderRarestView() {
+        els.arenaTitle.textContent = '📊 Rarest-First Alphabet & 62/38 Schnittpunkt';
+        els.arenaLegend.style.display = 'none';
+        const maxPct = 17.4;
+
+        let colsHtml = '';
+        ALPHABET_META.forEach((item, idx) => {
+          const isLeft = idx < 6;
+          // Logarithmisch-gedämpfte Höhe, damit 0,02% sichtbar bleibt und 17,4% markant herausragt
+          const barHeight = Math.max(8, Math.round((Math.pow(item.pct / maxPct, 0.52)) * 96));
+          colsHtml += `
+            <div class="rarest-col ${isLeft ? 'left-zone' : 'right-zone'}">
+              <span class="rarest-val">${String(item.pct).replace('.', ',')}%</span>
+              <div class="rarest-bar" style="height:${barHeight}px"></div>
+              <span class="rarest-ch">${esc(item.ch)}</span>
+            </div>
+          `;
+        });
+
+        els.arenaContent.innerHTML = `
+          <div class="rarest-showcase">
+            <div class="rarest-bars">
+              <div class="rarest-cut-line"></div>
+              <div class="rarest-cut-label">62 / 38 Split (0,618)</div>
+              ${colsHtml}
+            </div>
+            <div class="rarest-zones">
+              <div class="zone-box left">
+                <strong class="c-cyan">← Links: 6 seltene Zeichen (62 %)</strong><br />
+                <span class="c-muted">Oft 0 Treffer → gesamter 6er-Block fällt in 1 Query weg.</span>
+              </div>
+              <div class="zone-box right">
+                <strong class="c-gold">Rechts: 4 häufige Zeichen (38 %) →</strong><br />
+                <span class="c-muted">Erbt bei leerem linken Block die Treffer direkt (⚡ 0 Queries!).</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderDfsArena(step) {
+        const prefLabel = step.prefix === '' ? 'Wurzel „“' : `„${step.prefix}“`;
+        els.arenaTitle.textContent = `🌿 Split-Arena für Präfix ${prefLabel} + [Zeichen]`;
+        els.arenaLegend.style.display = 'flex';
+
+        // 10-Spalten Alphabet-Lineal
+        let rulerHtml = '<div class="alpha-ruler">';
+        ALPHABET_META.forEach((item, idx) => {
+          const barW = Math.max(8, Math.round((Math.pow(item.pct / 17.4, 0.55)) * 100));
+          rulerHtml += `
+            <div class="ruler-cell ${idx < 6 ? 'rare-zone' : 'freq-zone'}" title="Zeichen '${item.ch}' (${String(item.pct).replace('.', ',')} %)">
+              <span class="ruler-char">${esc(item.ch)}</span>
+              <div class="ruler-bar-bg"><div class="ruler-bar-fill" style="width:${barW}%"></div></div>
+              <span class="ruler-pct">${String(item.pct).replace('.', ',')}%</span>
+            </div>
+          `;
+        });
+        rulerHtml += '</div>';
+
+        // Rekursions-Ebenen gruppieren
+        const byDepth = new Map();
+        (step.treeBlocks || []).forEach(b => {
+          if (!byDepth.has(b.depth)) byDepth.set(b.depth, []);
+          byDepth.get(b.depth).push(b);
+        });
+
+        const depths = Array.from(byDepth.keys()).sort((a, b) => a - b);
+        let levelsHtml = '<div class="split-levels">';
+
+        depths.forEach(d => {
+          const blocks = byDepth.get(d);
+          levelsHtml += '<div class="split-row">';
+          blocks.forEach(b => {
+            const isCur = b.id === step.activeBlockId;
+            const charsLabel = b.colSpan === 1
+              ? (step.prefix ? `…${b.chars[0]}` : b.chars[0])
+              : b.chars.join(' ');
+            const tooltip = `Tokens: ${b.tokens.join(', ')} | Status: ${b.badge}`;
+            levelsHtml += `
+              <div
+                class="split-block status-${b.status} ${isCur ? 'is-current' : ''}"
+                style="grid-column: ${b.colStart} / span ${b.colSpan};"
+                title="${esc(tooltip)}"
+              >
+                <span class="block-chars">${esc(charsLabel)}</span>
+                <span class="block-meta">${esc(b.badge)}</span>
+              </div>
+            `;
+          });
+          levelsHtml += '</div>';
+        });
+
+        levelsHtml += '</div>';
+        els.arenaContent.innerHTML = rulerHtml + levelsHtml;
+      }
+
+      function renderDedupArena(step) {
+        els.arenaTitle.textContent = '🧹 Rückwärts-Deduplizierung (längste → kürzeste Präfixe)';
+        els.arenaLegend.style.display = 'none';
+
+        let html = '<div class="dedup-list">';
+        (step.dedupRows || []).forEach(row => {
+          let emosHtml = '';
+          row.originalEmojis.forEach(e => {
+            const isRemoved = row.removedEmojis.includes(e);
+            const isKept = row.status === 'kept' && !isRemoved;
+            emosHtml += `<span class="emo-chip ${isRemoved ? 'struck' : (isKept ? 'kept' : '')}">${esc(e)}</span>`;
+          });
+
+          let tagHtml = '';
+          if (row.status === 'kept') tagHtml = '<span class="dedup-tag keep">✓ behalten</span>';
+          else if (row.status === 'eliminated') tagHtml = '<span class="dedup-tag drop">✗ gestrichen</span>';
+
+          html += `
+            <div class="dedup-row status-${row.status}">
+              <div class="dedup-left">
+                <span class="dedup-len">${row.term.length}Z</span>
+                <span class="dedup-term">${esc(row.term)}</span>
+              </div>
+              <div class="dedup-emojis">
+                ${emosHtml}
+                ${tagHtml}
+              </div>
+            </div>
+          `;
+        });
+        html += '</div>';
+        els.arenaContent.innerHTML = html;
+      }
+
+      function renderSummaryArena(step) {
+        els.arenaTitle.textContent = '🏆 Finale Ergebnis-Zusammenfassung & Query-Bilanz';
+        els.arenaLegend.style.display = 'none';
+
+        const real = step.kpis.realQueries;
+        const naive = step.kpis.naiveQueries;
+        const saved = naive - real;
+        const pct = ((saved / naive) * 100).toFixed(1).replace('.', ',');
+        const wepWidth = Math.round((real / naive) * 100);
+
+        els.arenaContent.innerHTML = `
+          <div class="summary-box">
+            <div class="summary-winners">
+              <div class="winner-card">
+                <span class="winner-emo">🍎</span>
+                <span class="winner-kw">apfel</span>
+                <span class="winner-sub">bereinigter Treffer</span>
+              </div>
+              <div class="winner-card">
+                <span class="winner-emo">🍊</span>
+                <span class="winner-kw">apfelsine</span>
+                <span class="winner-sub">bereinigter Treffer</span>
+              </div>
+              <div class="winner-card">
+                <span class="winner-emo">🌿</span>
+                <span class="winner-kw">ast</span>
+                <span class="winner-sub">bereinigter Treffer</span>
+              </div>
+            </div>
+
+            <div class="compare-bars">
+              <div class="bar-row">
+                <div class="bar-label">
+                  <span class="c-emerald">🎯 WEP Prefix-Split DFS (optimiert)</span>
+                  <span class="c-emerald" style="font-family:var(--font-mono)">${real} Queries (−${pct} %)</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill-wep" style="width:${wepWidth}%"></div></div>
+              </div>
+              <div class="bar-row">
+                <div class="bar-label">
+                  <span class="c-muted">🐢 Naive Einzelabfragen (12 Knoten × 10 Zeichen)</span>
+                  <span class="c-muted" style="font-family:var(--font-mono)">${naive} Queries</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill-naive"></div></div>
+              </div>
+            </div>
+
+            <div class="summary-note">
+              <strong>Skalierungs-Effekt in der Praxis:</strong> Schon bei diesem winzigen 10-Zeichen-Alphabet spart WEP
+              <strong>${saved} Queries (${pct} %)</strong> durch <strong>${step.kpis.exclusionSkips}× Ausschluss</strong>,
+              <strong>${step.kpis.missingSkips}× Differenzmenge</strong> und <strong>${step.kpis.deadEnds}× 1-Query-Sackgassen</strong>.
+              Bei realen WhatsApp-Alphabeten (30–80+ Zeichen) wächst der Vorteil der Sammel-Abfragen & 62/38-Splits auf über <strong>75–85 %</strong>!
+            </div>
+          </div>
+        `;
+      }
+
+      function renderSidebar(step) {
+        // DFS-Stack (oberstes Element zuerst anzeigen)
+        const st = step.stack;
+        els.stackCount.textContent = `${st.length} wartend`;
+        if (st.length === 0) {
+          els.stackList.innerHTML = '<div class="empty-placeholder">Stack ist leer</div>';
+        } else {
+          let html = '';
+          for (let i = st.length - 1; i >= 0; i--) {
+            const isTop = (i === st.length - 1);
+            html += `
+              <div class="stack-item ${isTop ? 'top' : ''}">
+                <span>„${esc(st[i])}“</span>
+                ${isTop ? '<span class="stack-badge">Nächstes (TOP)</span>' : '<span style="font-size:0.7rem;color:var(--text-dim)">wartet</span>'}
+              </div>
+            `;
+          }
+          els.stackList.innerHTML = html;
+        }
+
+        // Gefundene Treffer
+        const isFinalPhase = step.phase === 'dedup' || step.phase === 'summary';
+        els.hitsTitle.textContent = step.phase === 'summary'
+          ? '🎯 Bereinigte Keywords'
+          : (step.phase === 'dedup' ? '🎯 Treffer (Bereinigung)' : '🎯 Roh-Treffer');
+
+        const hits = step.hits || [];
+        els.hitsCount.textContent = `${hits.length} ${hits.length === 1 ? 'Eintrag' : 'Einträge'}`;
+
+        if (hits.length === 0) {
+          els.hitsList.innerHTML = '<div class="empty-placeholder">Noch keine Treffer gefunden</div>';
+        } else {
+          let html = '';
+          hits.forEach(h => {
+            const cls = h.status === 'new'
+              ? 'is-new'
+              : (h.status === 'kept' ? 'is-kept' : (h.status === 'eliminated' ? 'is-eliminated' : ''));
+            const keptHtml = h.emojis.map(e => `<span>${esc(e)}</span>`).join('');
+            const remHtml = (h.removedEmojis || []).map(e => `<span class="mini-struck">${esc(e)}</span>`).join('');
+            html += `
+              <div class="hit-row ${cls}">
+                <span class="hit-term">${esc(h.term)}</span>
+                <span class="hit-emos">${keptHtml}${remHtml}</span>
+              </div>
+            `;
+          });
+          els.hitsList.innerHTML = html;
+          if (!isFinalPhase) {
+            els.hitsList.scrollTop = els.hitsList.scrollHeight;
+          }
+        }
+      }
+
+      function renderOptCounter(idx) {
+        const listEl = shadow.getElementById('opt-counter-list');
+        const totalEl = shadow.getElementById('opt-total-pill');
+        if (!listEl || !totalEl || !Array.isArray(TIMELINE)) return;
+        const defs = [
+          ['rarest',    '1. Rarest-First'],
+          ['batch',     '2. Sammel-Abfrage'],
+          ['split',     '3. 62/38 Split'],
+          ['exclusion', '4. Ausschluss (0 Q)'],
+          ['missing',   '5. Differenzmenge (0 Q)'],
+          ['deadend',   '6. Sackgasse (1 Q)'],
+          ['dedup',     '7. Deduplizierung']
+        ];
+        const counts = {};
+        defs.forEach(([k]) => { counts[k] = 0; });
+        let total = 0;
+        for (let i = 0; i <= idx && i < TIMELINE.length; i++) {
+          const st = TIMELINE[i];
+          const opts = Array.isArray(st.activeOpts) ? st.activeOpts : [];
+          opts.forEach((o) => {
+            if (counts[o] !== undefined) { counts[o]++; total++; }
+          });
+        }
+        totalEl.textContent = total + '×';
+        listEl.innerHTML = defs.map(([k, lbl]) => {
+          const c = counts[k];
+          const active = c > 0;
+          return `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;border-radius:6px;background:var(--bg-panel);border:1px solid ${active ? 'var(--emerald)' : 'var(--border)'};color:${active ? 'var(--text-main)' : 'var(--text-dim)'};"><span>${lbl}</span><strong style="font-family:var(--font-mono);color:${active ? 'var(--emerald)' : 'var(--text-dim)'};">×${c}</strong></div>`;
+        }).join('');
+      }
+
+      function renderStep(idx) {
+        renderOptCounter(idx);
+        const step = TIMELINE[idx];
+        if (!step) return;
+
+        // KPIs aktualisieren
+        const totalSkips = step.kpis.exclusionSkips + step.kpis.missingSkips;
+        const savedQ = Math.max(0, step.kpis.naiveQueries - step.kpis.realQueries);
+        const savedPct = step.kpis.naiveQueries > 0
+          ? ((savedQ / step.kpis.naiveQueries) * 100).toFixed(1).replace('.', ',')
+          : '0,0';
+
+        els.kpiReal.textContent = step.kpis.realQueries;
+        els.kpiNaive.textContent = step.kpis.naiveQueries;
+        els.kpiSkips.textContent = totalSkips;
+        els.kpiSkipsSub.textContent = `${step.kpis.exclusionSkips} Ausschluss · ${step.kpis.missingSkips} Diff.`;
+        els.kpiDead.textContent = step.kpis.deadEnds;
+        els.kpiSave.textContent = `${savedPct} %`;
+        els.kpiSaveSub.textContent = `${savedQ} Queries gespart`;
+
+        if (step.kpis.realQueries !== prevKpis.realQueries) triggerBump(els.kpiCardReal);
+        if (totalSkips !== prevKpis.skips) triggerBump(els.kpiCardSkips);
+        if (step.kpis.deadEnds !== prevKpis.deadEnds) triggerBump(els.kpiCardDead);
+
+        prevKpis = {
+          realQueries: step.kpis.realQueries,
+          naiveQueries: step.kpis.naiveQueries,
+          skips: totalSkips,
+          deadEnds: step.kpis.deadEnds
+        };
+
+        // Steuerungs-UI & Progress
+        els.stepCounter.textContent = `Schritt ${idx + 1} / ${TIMELINE.length}`;
+        const progressPct = (idx / Math.max(1, TIMELINE.length - 1)) * 100;
+        els.timelineFill.style.width = `${progressPct}%`;
+        els.btnStep.disabled = (idx >= TIMELINE.length - 1);
+
+        milestoneEls.forEach(m => {
+          m.el.classList.toggle('reached-current', m.idx === idx);
+        });
+
+        // Optimierungs-Badges
+        const activeSet = new Set(step.activeOpts);
+        els.optPills.forEach(pill => {
+          pill.classList.toggle('active', activeSet.has(pill.dataset.opt));
+        });
+
+        // Erklärungs-Banner
+        els.explainBanner.className = `card explain-banner theme-${step.theme}`;
+        els.phaseTag.textContent = step.phaseLabel;
+        els.prefixBadge.textContent = step.phase === 'summary'
+          ? 'Status: Fertig'
+          : (step.prefix === '' ? 'Präfix: „“ (Wurzel)' : `Präfix: „${step.prefix}“`);
+        els.explainTitle.textContent = step.title;
+        els.explainText.innerHTML = step.explanation;
+
+        // Such-Leitung
+        renderSearchPipe(step.queryBox);
+
+        // Haupt-Arena je nach Phase
+        if (step.phase === 'init') {
+          renderRarestView();
+        } else if (step.phase === 'dfs') {
+          renderDfsArena(step);
+        } else if (step.phase === 'dedup') {
+          renderDedupArena(step);
+        } else {
+          renderSummaryArena(step);
+        }
+
+        // Rechte Seitenleiste
+        renderSidebar(step);
+      }
+
+      // =======================================================================
+      // 4. PLAYBACK-STEUERUNG & EVENTS
+      // =======================================================================
+      function goToStep(idx) {
+        currentIdx = Math.max(0, Math.min(TIMELINE.length - 1, idx));
+        renderStep(currentIdx);
+      }
+
+      function syncPlayButton() {
+        if (isPlaying) {
+          els.btnPlay.textContent = '⏸️ Pause';
+          els.btnPlay.classList.add('playing');
+        } else {
+          els.btnPlay.textContent = '▶️ Play';
+          els.btnPlay.classList.remove('playing');
+        }
+      }
+
+      function scheduleNextTick() {
+        clearTimeout(playTimer);
+        if (!isPlaying) return;
+        const delay = Math.max(160, Math.round(BASE_INTERVAL_MS / speedMultiplier));
+        playTimer = setTimeout(() => {
+          if (!isPlaying) return;
+          if (currentIdx < TIMELINE.length - 1) {
+            goToStep(currentIdx + 1);
+            if (currentIdx >= TIMELINE.length - 1) {
+              pausePlayback();
+            } else {
+              scheduleNextTick();
+            }
+          } else {
+            pausePlayback();
+          }
+        }, delay);
+      }
+
+      function startPlayback() {
+        if (currentIdx >= TIMELINE.length - 1) {
+          goToStep(0);
+        }
+        isPlaying = true;
+        syncPlayButton();
+        scheduleNextTick();
+      }
+
+      function pausePlayback() {
+        isPlaying = false;
+        clearTimeout(playTimer);
+        syncPlayButton();
+      }
+
+      function togglePlayback() {
+        if (isPlaying) pausePlayback();
+        else startPlayback();
+      }
+
+      function stepForward() {
+        pausePlayback();
+        if (currentIdx < TIMELINE.length - 1) {
+          goToStep(currentIdx + 1);
+        }
+      }
+
+      function stepBackward() {
+        pausePlayback();
+        if (currentIdx > 0) {
+          goToStep(currentIdx - 1);
+        }
+      }
+
+      function resetSimulation() {
+        pausePlayback();
+        prevKpis = { realQueries: 0, naiveQueries: 0, skips: 0, deadEnds: 0 };
+        goToStep(0);
+      }
+
+      // Button-Events
+      els.btnPlay.addEventListener('click', togglePlayback);
+      els.btnStep.addEventListener('click', stepForward);
+      els.btnReset.addEventListener('click', resetSimulation);
+
+      // Tempo-Schalter
+      els.speedBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          speedMultiplier = parseFloat(btn.dataset.speed) || 1;
+          els.speedBtns.forEach(b => b.classList.toggle('active', b === btn));
+          if (isPlaying) scheduleNextTick();
+        });
+      });
+
+      // Klickbare Fortschrittsleiste
+      els.timelineTrack.addEventListener('click', (e) => {
+        const rect = els.timelineTrack.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const targetIdx = Math.round(ratio * (TIMELINE.length - 1));
+        pausePlayback();
+        goToStep(targetIdx);
+      });
+
+      // Tastaturkürzel
+      document.addEventListener('keydown', (e) => {
+        if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayback();
+        } else if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          stepForward();
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          stepBackward();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          resetSimulation();
+        }
+      });
+
+      // Initialisieren
+      initMilestoneDots();
+      renderStep(0);
+    })();
+  
+})();
+</script>
