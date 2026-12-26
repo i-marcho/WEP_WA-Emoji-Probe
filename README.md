@@ -6,10 +6,14 @@ Extracts and verifies the authentic keyword-to-emoji search catalog across **all
 
 Developed with precision by **🌴 I.Marcho** ([imarcho](https://linktr.ee/imarcho)).
 
+[![Version: 1.0.1](https://img.shields.io/badge/Version-1.0.1-53bdeb.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE.md)
 [![Platform: WhatsApp Web](https://img.shields.io/badge/Platform-WhatsApp%20Web-00a884.svg)](https://web.whatsapp.com)
 [![Languages: 28 Official Locales](https://img.shields.io/badge/Languages-28%20Official%20Locales-53bdeb.svg)](#-60-ui-locales-vs-28-emoji-dictionaries)
-[![Execution Speed: ~1s](https://img.shields.io/badge/Speed-~1s%20for%2028%20Langs-ffd700.svg)](#-dual-mode-live-ram-engine-ektus-method)
+[![Execution Speed: ~1s](https://img.shields.io/badge/Speed-~1s%20for%2028%20Langs-ffd700.svg)](#-dual-mode-live-ram-engine)
+[![jsDelivr Hits](https://data.jsdelivr.com/v1/package/gh/i-marcho/WEP_WA-Emoji-Probe/badge)](https://www.jsdelivr.com/package/gh/i-marcho/WEP_WA-Emoji-Probe)
+[![GitHub Downloads](https://img.shields.io/github/downloads/i-marcho/WEP_WA-Emoji-Probe/total?color=00a884&label=Downloads)](https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/tag/datasets)
+[![GitHub Stars](https://img.shields.io/github/stars/i-marcho/WEP_WA-Emoji-Probe?style=social)](https://github.com/i-marcho/WEP_WA-Emoji-Probe)
 
 ---
 
@@ -29,7 +33,7 @@ Developed with precision by **🌴 I.Marcho** ([imarcho](https://linktr.ee/imarc
 
 - [💡 Motivation](#-motivation)
 - [🎯 The Problem & Why WEP Exists](#-the-problem--why-wep-exists)
-- [⚙️ Dual-Mode Live RAM Engine (EKTUS Method)](#️-dual-mode-live-ram-engine-ektus-method)
+- [⚙️ Dual-Mode Live RAM Engine](#️-dual-mode-live-ram-engine)
 - [🚀 Quick Start](#-quick-start)
 - [📊 The Master Datasets (`.wep.tsv`)](#-the-master-datasets-weptsv)
 - [💻 Developer Integration Guide](#-developer-integration-guide)
@@ -65,7 +69,7 @@ WhatsApp Web and Desktop support an undocumented `:keyword` autocomplete (e.g., 
 
 ---
 
-## ⚙️ Dual-Mode Live RAM Engine (EKTUS Method)
+## ⚙️ Dual-Mode Live RAM Engine
 
 Instead of automating WhatsApp Web's React DOM UI (which would take ~4 minutes per language and is truncated by `WAWebFlatList` virtualization at `extraItems = 3` rows), [`WEP_WA-Emoji-Probe.user.js`](WEP_WA-Emoji-Probe.user.js) hooks directly into WhatsApp Web's internal `WAWebEmojiSearch` module (`emojiSearch()`) in memory:
 
@@ -170,25 +174,32 @@ Invoke-WebRequest "https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/downl
 
 ## 💻 Developer Integration Guide
 
-### JavaScript / TypeScript
+### Browser / JavaScript (CORS-enabled jsDelivr CDN)
+
+Load the single clean master dataset (`Emoji_Master.wep.tsv`) directly in any web app via jsDelivr (`@cdn` branch, CORS-ready):
 
 ```javascript
-const response = await fetch('wep_datasets/Emoji_EN.wep.tsv');
-const tsvText = await response.text();
-const searchIndex = new Map(
-  tsvText.trim().split('\n').slice(1).map(line => line.split('\t'))
-);
+const url = 'https://cdn.jsdelivr.net/gh/i-marcho/WEP_WA-Emoji-Probe@cdn/Emoji_Master.wep.tsv';
+const tsvText = await (await fetch(url)).text();
+const lines = tsvText.trim().split(/\r?\n/).filter(l => l && !l.startsWith('#'));
+const headers = lines[0].split('\t'); // ['Emoji', 'Keywords_EN', 'Keywords_AR', ...]
+const enIdx = headers.indexOf('Keywords_EN');
 
-console.log(searchIndex.get('beer')); // "🍺🍻"
+const rows = lines.slice(1).map(l => l.split('\t'));
+console.log(rows.filter(r => r[enIdx].toLowerCase().includes('beer')).map(r => r[0]));
 ```
 
-### Python
+> [!TIP]
+> For offline archives or all 28 individual language `.wep.tsv` files in one compressed package, download [`wep_datasets.tar.gz`](https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/download/datasets/wep_datasets.tar.gz) from the permanent `datasets` release.
+
+### Python (Single-Language TSV)
 
 ```python
 import csv
 
-with open('WEP_WA-Emoji-Probe_Hits_En.wep.tsv', 'r', encoding='utf-8') as f:
-    reader = csv.reader(f, delimiter='\t')
+with open('Emoji_EN.wep.tsv', 'r', encoding='utf-8') as f:
+    lines = [l for l in f if l.strip() and not l.startswith('#')]
+    reader = csv.reader(lines, delimiter='\t')
     next(reader)  # Skip header
     emoji_dict = {row[0]: row[1] for row in reader if len(row) >= 2}
 
@@ -227,7 +238,9 @@ Built specifically for **fast typists**, **WhatsApp Emoji Finder (WEF)** is a **
 4. **NBSP (`\xa0`) Whitespace Anomaly:**  
    Some raw CLDR modules (e.g., Czech `Cs`) contain trailing non-breaking spaces (`\xa0`) that WhatsApp ignores at search time; stripping `/\s/` prevents artificial prefix bloat.
 5. **Dual-Mode Architecture (Clean Source vs. Runtime Cross-Check):**  
-   `CLDR Direct` serves as the single pure, isolated per-language dataset generator (no EN fallback, no prefix deduplication), while `Prefix-Split DFS` cross-checks WhatsApp Web's full runtime search behavior (with EN fallback and prefix pruning). On **English (`EN`)**—where no secondary fallback exists—`Prefix-Split DFS` serves as an exact 1:1 blackbox proof that `CLDR Direct` captures 100% of searchable emojis and keywords.
+   `CLDR Direct` serves as the single pure, isolated per-language dataset generator (no EN fallback, no prefix deduplication, preserving original keyword casing since v1.0.1), while `Prefix-Split DFS` cross-checks WhatsApp Web's full runtime search behavior (with EN fallback and prefix pruning). On **English (`EN`)**—where no secondary fallback exists—`Prefix-Split DFS` serves as an exact 1:1 blackbox proof (`0` missing keywords) that `CLDR Direct` captures 100% of searchable emojis and keywords.
+6. **Case-Sensitive Fallback Override (`{ ...dictEn, ...dictTarget }` before `.toLowerCase()`):**  
+   Inside `WAWebEmojiSearch`, WhatsApp merges the English fallback and target dictionary via `babelHelpers.extends({}, dictEn, dictTarget)` **before** lowercasing keys. Consequently, when both dictionaries share an **identically cased** key (e.g., lowercase `keycap` in both `EN` and `DE`), `dictTarget` **completely overwrites** `dictEn` (yielding only the 14 German emojis instead of 20). When casing differs (e.g., lowercase `football` in `EN` vs. capitalized `Football` in `DE`), both keys survive and merge after lowercasing (yielding all 3 emojis `⚽🏈🏉`). Simulators built on `CLDR Direct` (such as WEF) must replicate this exact merge order to match WhatsApp's live results.
 
 ---
 

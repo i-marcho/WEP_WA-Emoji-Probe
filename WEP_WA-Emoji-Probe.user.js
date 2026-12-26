@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WEP - WA-Emoji-Probe
 // @namespace    https://linktr.ee/imarcho
-// @version      1.0.0
+// @version      1.0.1
 // @description  In-memory discovery probe for WhatsApp Web's emoji search engine (WAWebEmojiSearch). Supports direct waTrie traversal, CLDR-seeded prefix-split DFS, and multi-language TSV export.
 // @author       🌴 I.Marcho
 // @match        https://web.whatsapp.com/*
@@ -16,7 +16,7 @@
     // =========================================================================
     // ⚙️ CORE CONSTANTS
     // =========================================================================
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) ? GM_info.script.version : '1.0.0';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) ? GM_info.script.version : '1.0.1';
     const HUD_UPDATE_INTERVAL_MS = 50;
     const YIELD_BUDGET_TUNED_MS = 100;
     const EMPTY_ARRAY = [];
@@ -463,8 +463,22 @@
         return stats;
     }
 
-    async function runDirectTrieWalk(waTrie, runSearch, dynamicChars, yieldBudget, isAborted) {
+    async function runDirectTrieWalk(waTrie, runSearch, dynamicChars, yieldBudget, isAborted, rawDict = null) {
         const state = probeState;
+        // Preserve original casing from raw CLDR dictionary (e.g. "Football" vs "keycap")
+        // so downstream simulators can replicate WhatsApp's case-sensitive { ...dictEn, ...dictTarget } merge
+        const originalCaseMap = new Map();
+        if (rawDict && typeof rawDict === 'object') {
+            const rawKeys = Object.keys(rawDict);
+            for (let i = 0; i < rawKeys.length; i++) {
+                const firstWord = rawKeys[i].trim().split(/[\s\u00A0]+/)[0];
+                if (!firstWord) continue;
+                const lower = firstWord.toLowerCase();
+                if (!originalCaseMap.has(lower)) originalCaseMap.set(lower, new Set());
+                originalCaseMap.get(lower).add(firstWord);
+            }
+        }
+
         const trieKeywords = new Set();
         let rootMatches = null;
         try {
@@ -494,7 +508,13 @@
         const validNodes = new Set();
         for (const kw of trieKeywords) {
             const firstWord = kw.trim().split(/[\s\u00A0]+/)[0];
-            if (firstWord) validNodes.add(firstWord);
+            if (!firstWord) continue;
+            const origForms = originalCaseMap.get(firstWord.toLowerCase());
+            if (origForms && origForms.size > 0) {
+                for (const orig of origForms) validNodes.add(orig);
+            } else {
+                validNodes.add(firstWord);
+            }
         }
 
         const sortedNodes = Array.from(validNodes).sort();
@@ -664,7 +684,7 @@
         }
 
         if (isCldrDirect && waTrie && typeof waTrie.getMatches === 'function') {
-            await runDirectTrieWalk(waTrie, runSearch, dynamicChars, yieldBudget, isAborted);
+            await runDirectTrieWalk(waTrie, runSearch, dynamicChars, yieldBudget, isAborted, dicts[0]);
         } else {
             await runSeededDfsProbe(runSearch, candidateWords, dynamicChars, maxDepth, yieldBudget, activeRunId, isAborted);
         }

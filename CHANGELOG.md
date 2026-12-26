@@ -9,9 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.0.1] – Case-Preserving CLDR Direct & CDN Publishing
+
 ### Added
 - **Interactive Algorithm Visualizer (`wep_visualizer.html`):**
   - Compact, standalone WhatsApp-Dark SVG visualizer (iFrame-friendly, `Play / Pause`, `Step`, `Reset`) with persistent SVG transition animations per step illustrating WEP's 6 core mechanisms (`CLDR Direct Walk`, `Frequency Sorting`, `CLDR Trie Seeding`, `Batch Oracle Pruning`, `Golden Ratio Split (61.8%)`, `Missing-Set & Dedup`) plus a 9-step end-to-end walkthrough (`7. Full Pipeline (apfel)`) from `a..z` through `apfel` and `apfelsine` to final suffix deduplication.
+- **CDN Branch & Release Publishing (`WEP_Dataset_Push.bat`):**
+  - Publishes `Emoji_Master.wep.tsv` to a dedicated `cdn` branch for CORS-enabled browser access via jsDelivr (`@cdn/Emoji_Master.wep.tsv`) while keeping `main` clean and hosting the full compressed archive (`wep_datasets.tar.gz`) under the permanent `datasets` release tag.
+- **Key Research Finding #6 (`README.md`):**
+  - Documented WhatsApp Web's case-sensitive fallback merge (`babelHelpers.extends({}, dictEn, dictTarget)` before `.toLowerCase()`), explaining why identically cased keys (e.g., `keycap` in `EN` + `DE`) overwrite English while differently cased keys (`football` vs. `Football`) merge.
+
+### Changed
+- **Original Keyword Casing in `CLDR Direct` (`WEP_WA-Emoji-Probe.user.js`):**
+  - `runDirectTrieWalk` now preserves original keyword casing from the raw CLDR dictionary (e.g., `Football` vs. `keycap`), enabling downstream simulators like WEF to replicate WhatsApp's exact case-sensitive fallback merge.
+- **Developer Integration Guide & Badges (`README.md`):**
+  - Updated browser fetch snippet to the CORS-enabled jsDelivr `@cdn` URL and added jsDelivr Hits, GitHub Downloads, and GitHub Stars badges.
 
 ---
 
