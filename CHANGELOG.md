@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.2] – Prefix-Cleaned CLDR Direct & Userscript Refactoring
+
+### Changed
+- **Case-Insensitive Prefix Deduplication in `CLDR Direct` (`WEP_WA-Emoji-Probe.user.js`):**
+  - `CLDR Direct` now applies case-insensitive prefix pruning (`cleanAndDeduplicate()`), removing redundant single-letter and short-prefix noise (e.g., `a`, `b`, `Spa` under `🪓`) while preserving original keyword casing (`Keycap`/`keycap`, `Football`) and shrinking `Emoji_Master.wep.tsv` by ~724 KB (~2.64 MB total).
+- **Userscript Refactoring (`WEP_WA-Emoji-Probe.user.js`):**
+  - Consolidated HUD styles into a single scoped `<style>` block and `THEME` object, merged duplicated helpers, cached HUD DOM references (`hudRefs`), and removed legacy fallbacks.
+
+---
+
 ## [1.0.1] – Case-Preserving CLDR Direct & CDN Publishing
 
 ### Added

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WEP - WA-Emoji-Probe
 // @namespace    https://linktr.ee/imarcho
-// @version      1.0.1
+// @version      1.0.2
 // @description  In-memory discovery probe for WhatsApp Web's emoji search engine (WAWebEmojiSearch). Supports direct waTrie traversal, CLDR-seeded prefix-split DFS, and multi-language TSV export.
 // @author       🌴 I.Marcho
 // @match        https://web.whatsapp.com/*
@@ -16,10 +16,24 @@
     // =========================================================================
     // ⚙️ CORE CONSTANTS
     // =========================================================================
-    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) ? GM_info.script.version : '1.0.1';
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) ? GM_info.script.version : '1.0.2';
     const HUD_UPDATE_INTERVAL_MS = 50;
     const YIELD_BUDGET_TUNED_MS = 100;
-    const EMPTY_ARRAY = [];
+    const EMPTY_ARRAY = Object.freeze([]);
+    const HUD_STYLE_ID = 'wep-hud-styles';
+    const THEME = {
+        bg: '#111b21',
+        card: '#182229',
+        surface: '#202c33',
+        border: '#2a3942',
+        accent: '#00a884',
+        info: '#53bdeb',
+        warn: '#ffd700',
+        danger: '#ea4335',
+        text: '#e9edef',
+        muted: '#8696a0',
+        white: '#ffffff'
+    };
 
     if (window.__WhatsEmojiProbeLoaded) {
         console.log("ℹ️ WEP - WA-Emoji-Probe is already loaded.");
@@ -125,7 +139,6 @@
         realQueries: 0,
         subChecks: 0,
         deadEnds: 0,
-        startTime: 0,
         totalStartTime: 0,
         cumHits: 0,
         cumQueries: 0,
@@ -249,27 +262,38 @@
         return ALL_LANGUAGES;
     }
 
+    const CLDR_MODULE_PREFIX = 'WAWebLocalesCldrEmojiSuggestion';
+    const CLDR_LOCALE_RE = /WAWebLocalesCldrEmojiSuggestion([A-Za-z0-9_]+)/g;
     const VALID_LOCALE_CODE_RE = /^[A-Za-z0-9_]{1,16}$/;
+
+    function extractLocaleCodesFromText(text, targetSet) {
+        if (!text || text.indexOf(CLDR_MODULE_PREFIX) === -1) return;
+        CLDR_LOCALE_RE.lastIndex = 0;
+        let m;
+        while ((m = CLDR_LOCALE_RE.exec(text)) !== null) {
+            if (VALID_LOCALE_CODE_RE.test(m[1])) targetSet.add(m[1]);
+        }
+    }
+
+    async function runConcurrentPool(items, concurrency, workerFn, shouldStop = null) {
+        let nextIdx = 0;
+        const worker = async () => {
+            while (nextIdx < items.length && !(shouldStop && shouldStop())) {
+                const idx = nextIdx++;
+                await workerFn(items[idx], idx);
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+    }
 
     function discoverAvailableLanguages() {
         const discovered = new Set();
-        const re = /WAWebLocalesCldrEmojiSuggestion([A-Za-z0-9_]+)/g;
-        const scanText = (text) => {
-            if (!text || text.indexOf('WAWebLocalesCldrEmojiSuggestion') === -1) return;
-            re.lastIndex = 0;
-            let m;
-            while ((m = re.exec(text)) !== null) {
-                if (VALID_LOCALE_CODE_RE.test(m[1])) discovered.add(m[1]);
-            }
-        };
-
         for (let i = 0; i < document.scripts.length; i++) {
             const s = document.scripts[i];
-            if (s.textContent) scanText(s.textContent);
-            if (s.src) scanText(s.src);
+            if (s.textContent) extractLocaleCodesFromText(s.textContent, discovered);
+            if (s.src) extractLocaleCodesFromText(s.src, discovered);
         }
-        if (document.head) scanText(document.head.innerHTML);
-
+        if (document.head) extractLocaleCodesFromText(document.head.innerHTML, discovered);
         return buildLanguageListFromCodes(discovered);
     }
 
@@ -283,41 +307,22 @@
                 .map(r => r.name)
                 .filter(u => u.includes('.js') && !u.includes('blob:'))
         )];
-        const re = /WAWebLocalesCldrEmojiSuggestion([A-Za-z0-9_]+)/g;
-        const CONCURRENCY = 6;
-        let nextIdx = 0;
-        const worker = async () => {
-            while (nextIdx < urls.length) {
-                const url = urls[nextIdx++];
-                try {
-                    const res = await fetch(url);
-                    if (!res.ok) continue;
-                    const text = await res.text();
-                    if (text.indexOf('WAWebLocalesCldrEmojiSuggestion') === -1) continue;
-                    re.lastIndex = 0;
-                    let m;
-                    while ((m = re.exec(text)) !== null) {
-                        if (VALID_LOCALE_CODE_RE.test(m[1])) discovered.add(m[1]);
-                    }
-                } catch (_) { }
-            }
-        };
-        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, urls.length) }, worker));
+        await runConcurrentPool(urls, 6, async (url) => {
+            try {
+                const res = await fetch(url);
+                if (res.ok) extractLocaleCodesFromText(await res.text(), discovered);
+            } catch (_) { }
+        });
 
         if (discovered.size > ALL_LANGUAGES.length - 1) {
             buildLanguageListFromCodes(discovered);
             if (probeState.isRunning) return;
-            const sel = document.getElementById('hud-lang-select');
+            const sel = hudRefs.langSelect;
             if (sel) {
                 const prevVal = sel.value;
                 sel.textContent = '';
                 for (const l of ALL_LANGUAGES) {
-                    const opt = document.createElement('option');
-                    opt.value = l.code;
-                    opt.textContent = l.name;
-                    opt.style.background = '#111b21';
-                    opt.style.color = '#e9edef';
-                    sel.appendChild(opt);
+                    sel.appendChild(createHudEl('option', { value: l.code, text: l.name }));
                 }
                 if (ALL_LANGUAGES.some(l => l.code === prevVal)) sel.value = prevVal;
                 sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -346,9 +351,8 @@
         return false;
     }
 
-    async function findValidChildren(tokens, runSearch, stackDepth, yieldBudget, activeRunId, knownFound = null, guaranteedMinFound = null) {
+    async function findValidChildren(tokens, runSearch, stackDepth, yieldBudget, isAborted, knownFound = null, guaranteedMinFound = null) {
         const state = probeState;
-        const isAborted = () => state.stopRequested || state.runId !== activeRunId;
         if (isAborted() || tokens.length === 0) return EMPTY_ARRAY;
 
         await maybeYield(tokens[0], stackDepth, yieldBudget);
@@ -362,7 +366,6 @@
                 state.hits.set(token, knownFound);
                 return [token];
             }
-
             state.realQueries++;
             const tokenHits = runSearch(token);
             if (tokenHits.length > 0) {
@@ -381,43 +384,32 @@
             if (found.length === 0) return EMPTY_ARRAY;
         }
         const activeFound = found || guaranteedMinFound;
+        const [leftChunk, rightChunk] = splitTokens(tokens);
 
-        const chunks = splitTokens(tokens);
-        const validChildren = [];
+        const leftHits = await findValidChildren(leftChunk, runSearch, stackDepth, yieldBudget, isAborted, null, null);
+        if (isAborted()) return leftHits;
 
-        for (let i = 0; i < chunks.length; i++) {
-            if (isAborted()) break;
-            const isLastChunk = (i === chunks.length - 1);
+        // Empty-branch exclusion: reuse parent hits if left chunk yielded nothing
+        const passDownFound = leftHits.length === 0 ? found : null;
 
-            // Empty-branch exclusion: reuse parent hits if prior chunks yielded nothing
-            const passDownFound = (isLastChunk && validChildren.length === 0) ? found : null;
-
-            // Cascading missing-set pruning: propagate remaining unmatched emojis to the final chunk
-            let passDownMinFound = null;
-            if (isLastChunk && !passDownFound && activeFound && chunks[i].length > 1) {
-                if (validChildren.length === 0) {
-                    passDownMinFound = activeFound;
-                } else {
-                    const leftUnion = new Set();
-                    for (let j = 0; j < validChildren.length; j++) {
-                        const h = state.hits.get(validChildren[j]);
-                        if (h) {
-                            for (let k = 0; k < h.length; k++) leftUnion.add(h[k]);
-                        }
-                    }
-                    const missing = [];
-                    for (let k = 0; k < activeFound.length; k++) {
-                        if (!leftUnion.has(activeFound[k])) missing.push(activeFound[k]);
-                    }
-                    if (missing.length > 0) passDownMinFound = missing;
+        // Cascading missing-set pruning: propagate remaining unmatched emojis to right chunk
+        let passDownMinFound = null;
+        if (!passDownFound && activeFound && rightChunk.length > 1) {
+            if (leftHits.length === 0) {
+                passDownMinFound = activeFound;
+            } else {
+                const leftUnion = new Set();
+                for (let j = 0; j < leftHits.length; j++) {
+                    const h = state.hits.get(leftHits[j]);
+                    if (h) for (let k = 0; k < h.length; k++) leftUnion.add(h[k]);
                 }
+                const missing = activeFound.filter(e => !leftUnion.has(e));
+                if (missing.length > 0) passDownMinFound = missing;
             }
-
-            const subHits = await findValidChildren(chunks[i], runSearch, stackDepth, yieldBudget, activeRunId, passDownFound, passDownMinFound);
-            for (let s = 0; s < subHits.length; s++) validChildren.push(subHits[s]);
         }
 
-        return validChildren;
+        const rightHits = await findValidChildren(rightChunk, runSearch, stackDepth, yieldBudget, isAborted, passDownFound, passDownMinFound);
+        return leftHits.length === 0 ? rightHits : (rightHits.length === 0 ? leftHits : leftHits.concat(rightHits));
     }
 
     const enStatsCache = new WeakMap();
@@ -463,7 +455,7 @@
         return stats;
     }
 
-    async function runDirectTrieWalk(waTrie, runSearch, dynamicChars, yieldBudget, isAborted, rawDict = null) {
+    async function runDirectTrieWalk(waTrie, runSearch, getDynamicChars, yieldBudget, isAborted, rawDict = null) {
         const state = probeState;
         // Preserve original casing from raw CLDR dictionary (e.g. "Football" vs "keycap")
         // so downstream simulators can replicate WhatsApp's case-sensitive { ...dictEn, ...dictTarget } merge
@@ -491,6 +483,7 @@
                 if (rootMatches[i] && rootMatches[i].keyword) trieKeywords.add(rootMatches[i].keyword);
             }
         } else {
+            const dynamicChars = getDynamicChars();
             for (let i = 0; i < dynamicChars.length; i++) {
                 if (isAborted()) break;
                 const ch = dynamicChars[i];
@@ -529,7 +522,29 @@
         }
     }
 
-    async function runSeededDfsProbe(runSearch, candidateWords, dynamicChars, maxDepth, yieldBudget, activeRunId, isAborted) {
+    function partitionAndVerifyCldrChildren(prefix, cldrNext, dynamicChars, runSearch) {
+        const state = probeState;
+        const verified = [];
+        const nonCldr = [];
+        for (let i = 0; i < dynamicChars.length; i++) {
+            const ch = dynamicChars[i];
+            const token = prefix + ch;
+            if (cldrNext && cldrNext.has(ch)) {
+                if (!state.hits.has(token)) {
+                    state.realQueries++;
+                    state.subChecks++;
+                    const h = runSearch(token);
+                    if (h.length > 0) state.hits.set(token, h);
+                }
+                if (state.hits.has(token)) verified.push(token);
+            } else {
+                nonCldr.push(token);
+            }
+        }
+        return { verified, nonCldr };
+    }
+
+    async function runSeededDfsProbe(runSearch, candidateWords, dynamicChars, maxDepth, yieldBudget, isAborted) {
         const state = probeState;
 
         // Phase 1: Verify CLDR candidate words & build verified Trie
@@ -557,24 +572,8 @@
 
         // Level 1: Initialize DFS Root Stack
         const stack = [];
-        const cldrRoots = cldrTrie.get("") || null;
-        const verifiedRoots = [];
-        const nonCldrRoots = [];
-        for (let i = 0; i < dynamicChars.length; i++) {
-            const ch = dynamicChars[i];
-            if (cldrRoots && cldrRoots.has(ch)) {
-                if (!state.hits.has(ch)) {
-                    state.realQueries++;
-                    state.subChecks++;
-                    const h = runSearch(ch);
-                    if (h.length > 0) state.hits.set(ch, h);
-                }
-                if (state.hits.has(ch)) verifiedRoots.push(ch);
-            } else {
-                nonCldrRoots.push(ch);
-            }
-        }
-        const extraRoots = await findValidChildren(nonCldrRoots, runSearch, 0, yieldBudget, activeRunId);
+        const { verified: verifiedRoots, nonCldr: nonCldrRoots } = partitionAndVerifyCldrChildren('', cldrTrie.get(''), dynamicChars, runSearch);
+        const extraRoots = await findValidChildren(nonCldrRoots, runSearch, 0, yieldBudget, isAborted);
         const allRoots = verifiedRoots.concat(extraRoots);
         for (let i = allRoots.length - 1; i >= 0; i--) stack.push(allRoots[i]);
 
@@ -584,27 +583,8 @@
 
             if (current.length < maxDepth) {
                 if (cldrTrie.has(current)) {
-                    const cldrNext = cldrTrie.get(current);
-                    const cldrChildren = [];
-                    const nonCldrChildren = [];
-
-                    for (let i = 0; i < dynamicChars.length; i++) {
-                        const ch = dynamicChars[i];
-                        const nextToken = current + ch;
-                        if (cldrNext.has(ch)) {
-                            if (!state.hits.has(nextToken)) {
-                                state.realQueries++;
-                                state.subChecks++;
-                                const h = runSearch(nextToken);
-                                if (h.length > 0) state.hits.set(nextToken, h);
-                            }
-                            if (state.hits.has(nextToken)) cldrChildren.push(nextToken);
-                        } else {
-                            nonCldrChildren.push(nextToken);
-                        }
-                    }
-
-                    const validNonCldr = await findValidChildren(nonCldrChildren, runSearch, stack.length, yieldBudget, activeRunId);
+                    const { verified: cldrChildren, nonCldr: nonCldrChildren } = partitionAndVerifyCldrChildren(current, cldrTrie.get(current), dynamicChars, runSearch);
+                    const validNonCldr = await findValidChildren(nonCldrChildren, runSearch, stack.length, yieldBudget, isAborted);
                     if (cldrChildren.length + validNonCldr.length === 0) {
                         state.deadEnds++;
                     } else {
@@ -616,7 +596,7 @@
                     for (let i = 0; i < dynamicChars.length; i++) {
                         candidateChildren[i] = current + dynamicChars[i];
                     }
-                    const validChildren = await findValidChildren(candidateChildren, runSearch, stack.length, yieldBudget, activeRunId);
+                    const validChildren = await findValidChildren(candidateChildren, runSearch, stack.length, yieldBudget, isAborted);
                     if (validChildren.length === 0) {
                         state.deadEnds++;
                     } else {
@@ -631,7 +611,7 @@
         }
     }
 
-    async function runEmojiProbe(emojiSearchMod, dictEn, dictTarget, langCode, prebuiltTrie = null, activeRunId = probeState.runId) {
+    async function runEmojiProbe(emojiSearchMod, dictEn, dictTarget, langCode, activeRunId = probeState.runId) {
         const state = probeState;
         const isAborted = () => state.stopRequested || state.runId !== activeRunId;
         const isCldrDirect = (state.mode === 'cldr');
@@ -641,52 +621,46 @@
         state.realQueries = 0;
         state.subChecks = 0;
         state.deadEnds = 0;
-        state.startTime = performance.now();
         lastYieldTime = performance.now();
 
         // CLDR Direct runs strictly isolated per language ([dictTarget]); Brute-Force mirrors WhatsApp's EN fallback ([dictEn, dictTarget])
         const dicts = isCldrDirect
             ? [dictTarget || dictEn]
             : ((langCode === 'En' || !dictTarget) ? [dictEn] : [dictEn, dictTarget]);
-        const waTrie = prebuiltTrie || await emojiSearchMod.emojiLocaleDictsToTrie(dicts);
+        const waTrie = await emojiSearchMod.emojiLocaleDictsToTrie(dicts);
         const runSearch = (q) => {
             const res = emojiSearchMod.emojiSearch(q, waTrie);
             return Array.isArray(res) ? res : [];
         };
 
-        let charFreq;
-        let candidateWords;
-        let maxWordLen;
-
-        if (dicts[0] === dictEn) {
-            const enStats = getPrecomputedEnStats(dictEn);
-            charFreq = enStats.charFreq;
-            candidateWords = enStats.candidateWords;
-            maxWordLen = enStats.maxWordLen;
-            if (dicts.length > 1) {
-                charFreq = new Map(enStats.charFreq);
-                candidateWords = new Set(enStats.candidateWords);
-                maxWordLen = extractDictionaryStats(dicts[1], charFreq, candidateWords, enStats.maxWordLen, dicts[0]);
+        const buildStats = () => {
+            let charFreq, candidateWords, maxWordLen;
+            if (dicts[0] === dictEn) {
+                const enStats = getPrecomputedEnStats(dictEn);
+                charFreq = enStats.charFreq;
+                candidateWords = enStats.candidateWords;
+                maxWordLen = enStats.maxWordLen;
+                if (dicts.length > 1) {
+                    charFreq = new Map(enStats.charFreq);
+                    candidateWords = new Set(enStats.candidateWords);
+                    maxWordLen = extractDictionaryStats(dicts[1], charFreq, candidateWords, enStats.maxWordLen, dicts[0]);
+                }
+            } else {
+                charFreq = new Map();
+                candidateWords = new Set();
+                maxWordLen = extractDictionaryStats(dicts[0], charFreq, candidateWords, 20);
             }
-        } else {
-            charFreq = new Map();
-            candidateWords = new Set();
-            maxWordLen = extractDictionaryStats(dicts[0], charFreq, candidateWords, 20);
-        }
-
-        const maxDepth = Math.max(30, maxWordLen + 4);
-        // Sort characters by ascending frequency (rarest first) to maximize early empty-branch pruning
-        const dynamicChars = Array.from(charFreq.keys()).sort((a, b) => (charFreq.get(a) - charFreq.get(b)) || a.localeCompare(b));
-
-        if (dynamicChars.length === 0) {
-            updateHUDUI("–", 0, true);
-            return state.hits;
-        }
+            const dynamicChars = Array.from(charFreq.keys()).sort((a, b) => (charFreq.get(a) - charFreq.get(b)) || a.localeCompare(b));
+            return { candidateWords, dynamicChars, maxDepth: Math.max(30, maxWordLen + 4) };
+        };
 
         if (isCldrDirect && waTrie && typeof waTrie.getMatches === 'function') {
-            await runDirectTrieWalk(waTrie, runSearch, dynamicChars, yieldBudget, isAborted, dicts[0]);
+            await runDirectTrieWalk(waTrie, runSearch, () => buildStats().dynamicChars, yieldBudget, isAborted, dicts[0]);
         } else {
-            await runSeededDfsProbe(runSearch, candidateWords, dynamicChars, maxDepth, yieldBudget, activeRunId, isAborted);
+            const { candidateWords, dynamicChars, maxDepth } = buildStats();
+            if (dynamicChars.length > 0) {
+                await runSeededDfsProbe(runSearch, candidateWords, dynamicChars, maxDepth, yieldBudget, isAborted);
+            }
         }
 
         updateHUDUI("–", 0, true);
@@ -697,26 +671,32 @@
     // 💾 DEDUPLICATION & TSV DATASET EXPORT
     // =========================================================================
     function cleanAndDeduplicate(rawHits) {
-        const isMap = rawHits instanceof Map;
-        const terms = (isMap ? Array.from(rawHits.keys()) : Object.keys(rawHits)).sort((a, b) => b.length - a.length);
+        const terms = Array.from(rawHits.keys()).sort((a, b) => b.length - a.length);
+        const lowerToTerms = new Map();
+        for (const t of terms) {
+            const low = t.toLowerCase();
+            if (!lowerToTerms.has(low)) lowerToTerms.set(low, []);
+            lowerToTerms.get(low).push(t);
+        }
+
         const cleanHits = {};
         const coveredByDescendants = new Map();
 
         for (const term of terms) {
-            const termEmojis = isMap ? rawHits.get(term) : rawHits[term];
+            const termEmojis = rawHits.get(term);
             const descendantSet = coveredByDescendants.get(term);
+            const termLower = term.toLowerCase();
 
-            for (let len = 1; len < term.length; len++) {
-                const prefix = term.slice(0, len);
-                if (isMap ? rawHits.has(prefix) : Object.prototype.hasOwnProperty.call(rawHits, prefix)) {
+            for (let len = 1; len < termLower.length; len++) {
+                const prefixTargets = lowerToTerms.get(termLower.slice(0, len));
+                if (!prefixTargets) continue;
+                for (const prefix of prefixTargets) {
                     let prefixSet = coveredByDescendants.get(prefix);
                     if (!prefixSet) {
                         prefixSet = new Set();
                         coveredByDescendants.set(prefix, prefixSet);
                     }
-                    for (let i = 0; i < termEmojis.length; i++) {
-                        prefixSet.add(termEmojis[i]);
-                    }
+                    for (let i = 0; i < termEmojis.length; i++) prefixSet.add(termEmojis[i]);
                 }
             }
 
@@ -734,8 +714,7 @@
     function prepareExportHits(rawHits, skipDedup = false) {
         if (!skipDedup) return cleanAndDeduplicate(rawHits);
         const directHits = {};
-        const entries = rawHits instanceof Map ? rawHits.entries() : Object.entries(rawHits);
-        for (const [term, emojis] of entries) {
+        for (const [term, emojis] of rawHits.entries()) {
             if (!emojis || emojis.length === 0) continue;
             directHits[term] = Array.from(new Set(emojis));
         }
@@ -793,8 +772,8 @@
         downloadBlob(lines.join('\n'), filename);
     }
 
-    function downloadBlob(content, filename) {
-        const blob = new Blob([content], { type: 'text/tab-separated-values;charset=utf-8' });
+    function downloadBlob(contentOrBlob, filename, mimeType = 'text/tab-separated-values;charset=utf-8') {
+        const blob = contentOrBlob instanceof Blob ? contentOrBlob : new Blob([contentOrBlob], { type: mimeType });
         const a = document.createElement('a');
         const url = URL.createObjectURL(blob);
         a.href = url;
@@ -839,52 +818,29 @@
 
         try {
             const { mod: emojiSearchMod, error: searchModErr } = await getEmojiSearchModule();
-            if (isAborted()) {
-                setStatus("🛑 Stopped", "#ea4335");
-                return;
-            }
-            if (!emojiSearchMod) {
-                setStatus(`❌ ${searchModErr || 'WAWebEmojiSearch missing!'}`, "#ea4335");
-                return;
-            }
+            if (isAborted()) { setStatus("🛑 Stopped", THEME.danger); return; }
+            if (!emojiSearchMod) { setStatus(`❌ ${searchModErr || 'WAWebEmojiSearch missing!'}`, THEME.danger); return; }
 
-            const langSelectEl = document.getElementById('hud-lang-select');
-            if (!langSelectEl) return;
-            const selectedLang = langSelectEl.value;
-            const progressContainer = document.getElementById('hud-progress-container');
-            const progressBar = document.getElementById('hud-progress-bar');
+            const { langSelect, progressContainer, progressBar, cldrLang } = hudRefs;
+            if (!langSelect) return;
+            const selectedLang = langSelect.value;
 
             const dictEn = await fetchDictionary('En');
-            if (isAborted()) {
-                setStatus("🛑 Stopped", "#ea4335");
-                return;
-            }
-            if (!dictEn) {
-                setStatus("❌ Base EN CLDR missing!", "#ea4335");
-                return;
-            }
+            if (isAborted()) { setStatus("🛑 Stopped", THEME.danger); return; }
+            if (!dictEn) { setStatus("❌ Base EN CLDR missing!", THEME.danger); return; }
 
             if (selectedLang === 'ALL') {
                 const langsToCrawl = ALL_LANGUAGES.filter(l => l.code !== 'ALL');
                 const totalLangs = langsToCrawl.length;
                 if (progressContainer) progressContainer.style.display = 'block';
                 if (progressBar) progressBar.style.width = '0%';
-                setStatus(`Preloading ${totalLangs} CLDR modules...`, "#53bdeb");
+                setStatus(`Preloading ${totalLangs} CLDR modules...`, THEME.info);
 
                 const preloadedDicts = new Array(totalLangs).fill(null);
-                const PRELOAD_CONCURRENCY = 6;
-                let preloadIdx = 0;
-                const preloadWorker = async () => {
-                    while (preloadIdx < totalLangs && !isAborted()) {
-                        const idx = preloadIdx++;
-                        preloadedDicts[idx] = await fetchDictionary(langsToCrawl[idx].code).catch(() => null);
-                    }
-                };
-                await Promise.all(Array.from({ length: Math.min(PRELOAD_CONCURRENCY, totalLangs) }, preloadWorker));
-                if (isAborted()) {
-                    setStatus("🛑 Stopped", "#ea4335");
-                    return;
-                }
+                await runConcurrentPool(langsToCrawl, 6, async (item, idx) => {
+                    preloadedDicts[idx] = await fetchDictionary(item.code).catch(() => null);
+                }, isAborted);
+                if (isAborted()) { setStatus("🛑 Stopped", THEME.danger); return; }
 
                 const masterMap = {};
                 const skippedLangs = [];
@@ -892,20 +848,14 @@
                 for (let i = 0; i < langsToCrawl.length; i++) {
                     if (isAborted()) break;
                     const item = langsToCrawl[i];
-                    const pct = Math.round((i / totalLangs) * 100);
-                    if (progressBar) progressBar.style.width = `${pct}%`;
-                    setStatus(`[${i + 1}/${totalLangs}] ${item.code.toUpperCase()}...`, "#53bdeb");
-
-                    const cldrEl = document.getElementById('hud-cldr-lang-val');
-                    if (cldrEl) cldrEl.textContent = formatCldrLabel(item.code);
+                    if (progressBar) progressBar.style.width = `${Math.round((i / totalLangs) * 100)}%`;
+                    setStatus(`[${i + 1}/${totalLangs}] ${item.code.toUpperCase()}...`, THEME.info);
+                    if (cldrLang) cldrLang.textContent = formatCldrLabel(item.code);
 
                     const dictTarget = preloadedDicts[i];
-                    if (!dictTarget) {
-                        skippedLangs.push(item.code);
-                        continue;
-                    }
+                    if (!dictTarget) { skippedLangs.push(item.code); continue; }
 
-                    const rawHits = await runEmojiProbe(emojiSearchMod, dictEn, dictTarget, item.code, null, currentRunId);
+                    const rawHits = await runEmojiProbe(emojiSearchMod, dictEn, dictTarget, item.code, currentRunId);
                     if (probeState.runId !== currentRunId) return;
                     if (isAborted()) break;
 
@@ -913,49 +863,44 @@
                     probeState.cumQueries += probeState.realQueries;
                     probeState.cumSubChecks += probeState.subChecks;
                     probeState.cumDeadEnds += probeState.deadEnds;
-                    masterMap[item.code] = prepareExportHits(rawHits, probeState.mode === 'cldr');
+                    masterMap[item.code] = prepareExportHits(rawHits);
                 }
 
                 if (progressBar) progressBar.style.width = '100%';
 
                 const completedCount = Object.keys(masterMap).length;
                 if (!isAborted()) {
-                    setStatus("Exporting Master TSV...", "#ffd700");
+                    setStatus("Exporting Master TSV...", THEME.warn);
                     exportMasterMultilingualTSV(masterMap);
                     const skipNote = skippedLangs.length > 0 ? ` (${skippedLangs.length} skipped: ${skippedLangs.join(', ')})` : '';
-                    setStatus(`🎉 ${completedCount}/${totalLangs} Languages Completed!${skipNote}`, "#00a884");
+                    setStatus(`🎉 ${completedCount}/${totalLangs} Languages Completed!${skipNote}`, THEME.accent);
                 } else if (completedCount > 0) {
                     exportMasterMultilingualTSV(masterMap);
-                    setStatus(`🛑 Stopped (partial export: ${completedCount}/${totalLangs})`, "#ea4335");
+                    setStatus(`🛑 Stopped (partial export: ${completedCount}/${totalLangs})`, THEME.danger);
                 } else {
-                    setStatus("🛑 Stopped", "#ea4335");
+                    setStatus("🛑 Stopped", THEME.danger);
                 }
             } else {
                 if (progressContainer) progressContainer.style.display = 'none';
-                setStatus(`Loading ${selectedLang}...`, "#ffd700");
+                setStatus(`Loading ${selectedLang}...`, THEME.warn);
                 const dictTarget = selectedLang === 'En' ? dictEn : await fetchDictionary(selectedLang);
-                if (!dictTarget) {
-                    setStatus(`❌ CLDR module '${selectedLang}' missing!`, "#ea4335");
-                    return;
-                }
+                if (!dictTarget) { setStatus(`❌ CLDR module '${selectedLang}' missing!`, THEME.danger); return; }
 
-                const cldrEl = document.getElementById('hud-cldr-lang-val');
-                if (cldrEl) cldrEl.textContent = formatCldrLabel(selectedLang);
-
-                setStatus(`Exploring ${selectedLang}...`, "#53bdeb");
-                const rawHits = await runEmojiProbe(emojiSearchMod, dictEn, dictTarget, selectedLang, null, currentRunId);
+                if (cldrLang) cldrLang.textContent = formatCldrLabel(selectedLang);
+                setStatus(`Exploring ${selectedLang}...`, THEME.info);
+                const rawHits = await runEmojiProbe(emojiSearchMod, dictEn, dictTarget, selectedLang, currentRunId);
                 if (probeState.runId !== currentRunId) return;
 
                 if (!isAborted()) {
-                    exportSingleLanguageTSV(selectedLang, rawHits, probeState.mode === 'cldr');
-                    setStatus("🎉 Completed!", "#00a884");
+                    exportSingleLanguageTSV(selectedLang, rawHits);
+                    setStatus("🎉 Completed!", THEME.accent);
                 } else {
-                    setStatus("🛑 Stopped", "#ea4335");
+                    setStatus("🛑 Stopped", THEME.danger);
                 }
             }
         } catch (err) {
             console.error("❌ Probe runtime error:", err);
-            setStatus(`❌ Error: ${err && err.message ? err.message : 'Unknown error'}`, "#ea4335");
+            setStatus(`❌ Error: ${err && err.message ? err.message : 'Unknown error'}`, THEME.danger);
         } finally {
             if (probeState.runId === currentRunId) {
                 probeState.isRunning = false;
@@ -968,33 +913,20 @@
     // =========================================================================
     // 🖥️ IN-BROWSER HEADS-UP DISPLAY (HUD)
     // =========================================================================
-    function setStatus(text, color = '#53bdeb') {
-        const el = document.getElementById('hud-status');
-        if (el) { el.textContent = text; el.style.color = color; }
+    let hudRefs = {};
+
+    function setStatus(text, color = THEME.info) {
+        if (hudRefs.status) { hudRefs.status.textContent = text; hudRefs.status.style.color = color; }
     }
 
     function updateButtons() {
-        const btnStart = document.getElementById('btn-wa-start');
-        const btnStop = document.getElementById('btn-wa-stop');
-        const langSelect = document.getElementById('hud-lang-select');
-        const btnModeCldr = document.getElementById('btn-mode-cldr');
-        const btnModeBf = document.getElementById('btn-mode-bf');
         const running = probeState.isRunning;
-
-        if (btnStart && btnStop) {
-            btnStart.style.display = running ? 'none' : 'block';
-            btnStop.style.display = running ? 'block' : 'none';
+        if (hudRefs.btnStart && hudRefs.btnStop) {
+            hudRefs.btnStart.style.display = running ? 'none' : 'block';
+            hudRefs.btnStop.style.display = running ? 'block' : 'none';
         }
-        if (langSelect) {
-            langSelect.disabled = running;
-            langSelect.style.opacity = running ? '0.6' : '1';
-            langSelect.style.cursor = running ? 'not-allowed' : 'pointer';
-        }
-        [btnModeCldr, btnModeBf].forEach(btn => {
-            if (!btn) return;
-            btn.disabled = running;
-            btn.style.opacity = running ? '0.6' : '1';
-            btn.style.cursor = running ? 'not-allowed' : 'pointer';
+        [hudRefs.langSelect, hudRefs.btnModeCldr, hudRefs.btnModeBf].forEach(el => {
+            if (el) el.disabled = running;
         });
     }
 
@@ -1008,28 +940,28 @@
         const totalElapsedSec = state.totalStartTime ? Math.max(0.001, (now - state.totalStartTime) / 1000) : 0.001;
         const elMin = Math.floor(totalElapsedSec / 60);
         const elSec = totalElapsedSec < 10 ? (totalElapsedSec % 60).toFixed(2) : Math.floor(totalElapsedSec % 60);
-        const curHits = state.hits instanceof Map ? state.hits.size : Object.keys(state.hits).length;
-        const totalHits = state.cumHits + curHits;
+        const totalHits = state.cumHits + state.hits.size;
         const totalQueries = state.cumQueries + state.realQueries;
         const totalSubChecks = state.cumSubChecks + state.subChecks;
         const totalDeadEnds = state.cumDeadEnds + state.deadEnds;
         const speed = Math.round(totalQueries / totalElapsedSec).toLocaleString();
 
-        const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-        setTxt('hud-prefix', currentPrefix || "–");
-        setTxt('hud-hits', totalHits.toLocaleString());
-        setTxt('hud-queue', queueSize.toLocaleString());
-        setTxt('hud-queries', totalQueries.toLocaleString());
-        setTxt('hud-subchecks', totalSubChecks.toLocaleString());
-        setTxt('hud-speed', `${speed} Q/s`);
-        setTxt('hud-elapsed', `${elMin}m ${elSec}s`);
-        setTxt('hud-deadends', totalDeadEnds.toLocaleString());
+        if (hudRefs.prefix) hudRefs.prefix.textContent = currentPrefix || "–";
+        if (hudRefs.hits) hudRefs.hits.textContent = totalHits.toLocaleString();
+        if (hudRefs.queue) hudRefs.queue.textContent = queueSize.toLocaleString();
+        if (hudRefs.queries) hudRefs.queries.textContent = totalQueries.toLocaleString();
+        if (hudRefs.subchecks) hudRefs.subchecks.textContent = totalSubChecks.toLocaleString();
+        if (hudRefs.speed) hudRefs.speed.textContent = `${speed} Q/s`;
+        if (hudRefs.elapsed) hudRefs.elapsed.textContent = `${elMin}m ${elSec}s`;
+        if (hudRefs.deadends) hudRefs.deadends.textContent = totalDeadEnds.toLocaleString();
         document.title = `🎯 ${totalHits} Hits | '${currentPrefix || '–'}' | WEP`;
     }
 
     function createHudEl(tag, props = {}, children = []) {
         const node = document.createElement(tag);
         if (props.id) node.id = props.id;
+        if (props.ref) hudRefs[props.ref] = node;
+        if (props.className) node.className = props.className;
         if (props.style) node.style.cssText = props.style;
         if (props.title) node.title = props.title;
         if (props.value !== undefined) node.value = props.value;
@@ -1046,12 +978,59 @@
         return node;
     }
 
-    function renderHUD() {
-        const existing = document.getElementById('wa-probe-hud');
-        if (existing) existing.remove();
+    function injectHudStyles() {
+        const existingStyle = document.getElementById(HUD_STYLE_ID);
+        if (existingStyle) existingStyle.remove();
+        const style = document.createElement('style');
+        style.id = HUD_STYLE_ID;
+        style.textContent = `
+            #wa-probe-hud { position:fixed; top:15px; right:20px; z-index:99999999; background:${THEME.bg}; border:1px solid ${THEME.accent}; border-radius:12px; padding:12px 16px; color:${THEME.text}; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; font-size:13px; box-shadow:none; min-width:320px; pointer-events:auto; }
+            #wa-probe-hud.is-minimized { min-width:auto; }
+            #wa-probe-hud :disabled { opacity:0.6; cursor:not-allowed; }
+            #wa-probe-hud .wep-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:grab; user-select:none; touch-action:none; }
+            #wa-probe-hud .wep-title { font-weight:bold; color:${THEME.accent}; font-size:14px; }
+            #wa-probe-hud .wep-ver { font-size:11px; color:${THEME.muted}; font-weight:normal; }
+            #wa-probe-hud .wep-hdr-btns { display:flex; gap:4px; align-items:center; }
+            #wa-probe-hud .wep-icon-btn { background:transparent; border:none; color:${THEME.muted}; cursor:pointer; font-size:16px; line-height:1; font-weight:bold; padding:0 4px; }
+            #wa-probe-hud .wep-icon-btn.snap { font-size:14px; font-weight:normal; }
+            #wa-probe-hud .wep-prefix-box { background:${THEME.surface}; border-radius:6px; padding:6px 10px; margin-bottom:10px; font-family:monospace; font-size:13px; color:${THEME.warn}; word-break:break-all; }
+            #wa-probe-hud .wep-prefix-val { color:${THEME.white}; font-weight:bold; }
+            #wa-probe-hud .wep-metrics { display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:12px; color:${THEME.muted}; margin-bottom:10px; }
+            #wa-probe-hud .wep-val-accent { color:${THEME.accent}; font-weight:bold; }
+            #wa-probe-hud .wep-val-info { color:${THEME.info}; font-weight:bold; }
+            #wa-probe-hud .wep-val-info-semi { color:${THEME.info}; font-weight:600; }
+            #wa-probe-hud .wep-val-text { color:${THEME.text}; font-weight:600; }
+            #wa-probe-hud .wep-val-warn { color:${THEME.warn}; font-weight:600; }
+            #wa-probe-hud .wep-val-muted { color:${THEME.muted}; font-weight:600; }
+            #wa-probe-hud .wep-card { margin-bottom:10px; background:${THEME.card}; border:1px solid ${THEME.surface}; border-radius:8px; padding:7px 10px; font-size:11px; color:${THEME.muted}; line-height:1.45; }
+            #wa-probe-hud .wep-card.compact { margin-bottom:8px; }
+            #wa-probe-hud .wep-card.col { padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
+            #wa-probe-hud .wep-row-between { display:flex; justify-content:space-between; align-items:center; }
+            #wa-probe-hud .wep-label { font-weight:600; color:${THEME.text}; }
+            #wa-probe-hud .wep-mode-title { font-weight:600; color:${THEME.text}; margin-bottom:6px; }
+            #wa-probe-hud .wep-status { font-weight:bold; color:${THEME.warn}; font-size:11px; }
+            #wa-probe-hud .wep-progress { display:none; width:100%; background:${THEME.surface}; border-radius:4px; height:6px; overflow:hidden; margin-top:2px; }
+            #wa-probe-hud .wep-progress-bar { background:${THEME.accent}; width:0%; height:100%; transition:width 0.2s ease; }
+            #wa-probe-hud .wep-select-wrap { position:relative; width:100%; }
+            #wa-probe-hud .wep-select { width:100%; appearance:none; -webkit-appearance:none; -moz-appearance:none; background:${THEME.surface}; color:${THEME.text}; border:1px solid ${THEME.accent}; border-radius:6px; padding:7px 32px 7px 10px; font-size:12px; font-weight:600; cursor:pointer; outline:none; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+            #wa-probe-hud .wep-select option { background:${THEME.bg}; color:${THEME.text}; }
+            #wa-probe-hud .wep-select-arrow { position:absolute; right:10px; top:50%; transform:translateY(-50%); pointer-events:none; color:${THEME.accent}; font-size:11px; font-weight:bold; }
+            #wa-probe-hud .wep-mode-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+            #wa-probe-hud .wep-mode-btn { background:${THEME.surface}; border:1px solid ${THEME.border}; border-radius:6px; padding:6px 4px; color:${THEME.muted}; font-weight:bold; font-size:11px; cursor:pointer; }
+            #wa-probe-hud .wep-mode-btn.is-active-cldr { background:${THEME.accent}; border-color:${THEME.accent}; color:${THEME.white}; }
+            #wa-probe-hud .wep-mode-btn.is-active-bf { background:${THEME.info}; border-color:${THEME.info}; color:${THEME.bg}; }
+            #wa-probe-hud .wep-actions { display:flex; gap:5px; border-top:1px solid ${THEME.surface}; padding-top:8px; }
+            #wa-probe-hud .wep-btn-main { flex:1; border:none; border-radius:6px; padding:7px; color:${THEME.white}; font-weight:bold; font-size:12px; cursor:pointer; }
+            #wa-probe-hud .wep-btn-start { background:${THEME.accent}; }
+            #wa-probe-hud .wep-btn-stop { display:none; background:${THEME.danger}; }
+            #wa-probe-hud .wep-footer { margin-top:8px; text-align:center; font-size:11px; color:${THEME.muted}; }
+            #wa-probe-hud .wep-footer a { color:${THEME.accent}; text-decoration:none; font-weight:600; }
+        `;
+        document.head.appendChild(style);
+    }
 
-        discoverAvailableLanguages();
-
+    function buildHudDOM() {
+        hudRefs = {};
         const uiCode = detectUILocaleCode();
         const uiMeta = resolveLocaleLabel(uiCode);
         const initTarget = ALL_LANGUAGES[0];
@@ -1059,110 +1038,151 @@
             ? `ALL (${ALL_LANGUAGES.length - 1} CLDR Dictionaries)`
             : formatCldrLabel(initTarget.code);
 
-        const metricRow = (prefixText, id, initVal, valStyle) =>
-            createHudEl('div', {}, [
-                prefixText,
-                createHudEl('span', { id, style: valStyle, text: initVal })
-            ]);
+        const metricRow = (prefixText, ref, initVal, valClass) =>
+            createHudEl('div', {}, [prefixText, createHudEl('span', { ref, className: valClass, text: initVal })]);
 
         const langSelectEl = createHudEl('select', {
             id: 'hud-lang-select',
-            ariaLabel: 'Select Target Locale',
-            style: "width:100%;appearance:none;-webkit-appearance:none;-moz-appearance:none;background:#202c33;color:#e9edef;border:1px solid #00a884;border-radius:6px;padding:7px 32px 7px 10px;font-size:12px;font-weight:600;cursor:pointer;outline:none;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;"
-        }, ALL_LANGUAGES.map(l => createHudEl('option', {
-            value: l.code,
-            style: "background:#111b21;color:#e9edef;",
-            text: l.name
-        })));
+            ref: 'langSelect',
+            className: 'wep-select',
+            ariaLabel: 'Select Target Locale'
+        }, ALL_LANGUAGES.map(l => createHudEl('option', { value: l.code, text: l.name })));
 
-        const hud = createHudEl('div', {
-            id: 'wa-probe-hud',
-            style: "position:fixed;top:15px;right:20px;z-index:99999999;background:#111b21;border:1px solid #00a884;border-radius:12px;padding:12px 16px;color:#e9edef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px;box-shadow:none;min-width:320px;pointer-events:auto;"
-        }, [
-            createHudEl('div', {
-                id: 'hud-header',
-                style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;cursor:grab;user-select:none;touch-action:none;"
-            }, [
-                createHudEl('span', { style: "font-weight:bold;color:#00a884;font-size:14px;" }, [
+        return createHudEl('div', { id: 'wa-probe-hud', ref: 'hud' }, [
+            createHudEl('div', { ref: 'header', className: 'wep-header' }, [
+                createHudEl('span', { className: 'wep-title' }, [
                     '🎯 WEP - WA-Emoji-Probe ',
-                    createHudEl('span', { style: "font-size:11px;color:#8696a0;font-weight:normal;", text: `v${SCRIPT_VERSION}` })
+                    createHudEl('span', { className: 'wep-ver', text: `v${SCRIPT_VERSION}` })
                 ]),
-                createHudEl('div', { style: "display:flex;gap:4px;align-items:center;" }, [
-                    createHudEl('button', { id: 'btn-wa-snap', ariaLabel: 'Capture HUD Snapshot', title: 'HUD Snapshot (Clipboard + PNG)', style: "background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:14px;line-height:1;padding:0 4px;", text: '📸' }),
-                    createHudEl('button', { id: 'btn-wa-min-hud', ariaLabel: 'Minimize HUD', title: 'Minimize', style: "background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:16px;line-height:1;font-weight:bold;padding:0 4px;", text: '–' }),
-                    createHudEl('button', { id: 'btn-wa-close-hud', ariaLabel: 'Close HUD', title: 'Close', style: "background:transparent;border:none;color:#8696a0;cursor:pointer;font-size:16px;line-height:1;font-weight:bold;padding:0 4px;", text: '✕' })
+                createHudEl('div', { className: 'wep-hdr-btns' }, [
+                    createHudEl('button', { ref: 'btnSnap', className: 'wep-icon-btn snap', ariaLabel: 'Capture HUD Snapshot', title: 'HUD Snapshot (Clipboard + PNG)', text: '📸' }),
+                    createHudEl('button', { ref: 'btnMin', className: 'wep-icon-btn', ariaLabel: 'Minimize HUD', title: 'Minimize', text: '–' }),
+                    createHudEl('button', { ref: 'btnClose', className: 'wep-icon-btn', ariaLabel: 'Close HUD', title: 'Close', text: '✕' })
                 ])
             ]),
-            createHudEl('div', { id: 'hud-body' }, [
-                createHudEl('div', {
-                    style: "background:#202c33;border-radius:6px;padding:6px 10px;margin-bottom:10px;font-family:monospace;font-size:13px;color:#ffd700;word-break:break-all;"
-                }, [
+            createHudEl('div', { ref: 'body' }, [
+                createHudEl('div', { className: 'wep-prefix-box' }, [
                     'Active Prefix: ',
-                    createHudEl('span', { id: 'hud-prefix', style: "color:#ffffff;font-weight:bold;", text: '–' })
+                    createHudEl('span', { ref: 'prefix', className: 'wep-prefix-val', text: '–' })
                 ]),
-                createHudEl('div', {
-                    style: "display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px;color:#8696a0;margin-bottom:10px;"
-                }, [
-                    metricRow('🎯 Hits: ', 'hud-hits', '0', 'color:#00a884;font-weight:bold;'),
-                    metricRow('📚 Queue / Stack: ', 'hud-queue', '0', 'color:#53bdeb;font-weight:bold;'),
-                    metricRow('🔍 Queries: ', 'hud-queries', '0', 'color:#e9edef;font-weight:600;'),
-                    metricRow('⚙️ Operations: ', 'hud-subchecks', '0', 'color:#ffd700;font-weight:600;'),
-                    metricRow('⚡ Speed: ', 'hud-speed', '0 Q/s', 'color:#e9edef;font-weight:600;'),
-                    metricRow('⏱️ Elapsed: ', 'hud-elapsed', '0m 0s', 'color:#53bdeb;font-weight:600;'),
-                    metricRow('🛑 Dead Ends: ', 'hud-deadends', '0', 'color:#8696a0;font-weight:600;')
+                createHudEl('div', { className: 'wep-metrics' }, [
+                    metricRow('🎯 Hits: ', 'hits', '0', 'wep-val-accent'),
+                    metricRow('📚 Queue / Stack: ', 'queue', '0', 'wep-val-info'),
+                    metricRow('🔍 Queries: ', 'queries', '0', 'wep-val-text'),
+                    metricRow('⚙️ Operations: ', 'subchecks', '0', 'wep-val-warn'),
+                    metricRow('⚡ Speed: ', 'speed', '0 Q/s', 'wep-val-text'),
+                    metricRow('⏱️ Elapsed: ', 'elapsed', '0m 0s', 'wep-val-info-semi'),
+                    metricRow('🛑 Dead Ends: ', 'deadends', '0', 'wep-val-muted')
                 ]),
-                createHudEl('div', {
-                    style: "margin-bottom:8px;background:#182229;border:1px solid #202c33;border-radius:8px;padding:7px 10px;font-size:11px;color:#8696a0;line-height:1.45;"
-                }, [
-                    createHudEl('div', {}, [
-                        '🌐 UI: ',
-                        createHudEl('b', { id: 'hud-ui-lang-val', style: "color:#00a884;font-weight:bold;", text: `${uiCode.toUpperCase()} – ${uiMeta.name}` })
-                    ]),
-                    createHudEl('div', {}, [
-                        '📖 CLDR: ',
-                        createHudEl('b', { id: 'hud-cldr-lang-val', style: "color:#53bdeb;font-weight:bold;", text: initTargetText })
-                    ])
+                createHudEl('div', { className: 'wep-card compact' }, [
+                    createHudEl('div', {}, ['🌐 UI: ', createHudEl('b', { className: 'wep-val-accent', text: `${uiCode.toUpperCase()} – ${uiMeta.name}` })]),
+                    createHudEl('div', {}, ['📖 CLDR: ', createHudEl('b', { ref: 'cldrLang', className: 'wep-val-info', text: initTargetText })])
                 ]),
-                createHudEl('div', {
-                    style: "margin-bottom:10px;background:#182229;border:1px solid #202c33;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-size:11px;color:#8696a0;"
-                }, [
-                    createHudEl('div', { style: "display:flex;justify-content:space-between;align-items:center;" }, [
-                        createHudEl('span', { style: "font-weight:600;color:#e9edef;", text: '🌐 Target Locale:' }),
-                        createHudEl('span', { id: 'hud-status', style: "font-weight:bold;color:#ffd700;font-size:11px;", text: 'Ready' })
+                createHudEl('div', { className: 'wep-card col' }, [
+                    createHudEl('div', { className: 'wep-row-between' }, [
+                        createHudEl('span', { className: 'wep-label', text: '🌐 Target Locale:' }),
+                        createHudEl('span', { ref: 'status', className: 'wep-status', text: 'Ready' })
                     ]),
-                    createHudEl('div', {
-                        id: 'hud-progress-container',
-                        style: "display:none;width:100%;background:#202c33;border-radius:4px;height:6px;overflow:hidden;margin-top:2px;"
-                    }, [
-                        createHudEl('div', { id: 'hud-progress-bar', style: "background:#00a884;width:0%;height:100%;transition:width 0.2s ease;" })
+                    createHudEl('div', { ref: 'progressContainer', className: 'wep-progress' }, [
+                        createHudEl('div', { ref: 'progressBar', className: 'wep-progress-bar' })
                     ]),
-                    createHudEl('div', { style: "position:relative;width:100%;" }, [
+                    createHudEl('div', { className: 'wep-select-wrap' }, [
                         langSelectEl,
-                        createHudEl('div', { style: "position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:#00a884;font-size:11px;font-weight:bold;", text: '▼' })
+                        createHudEl('div', { className: 'wep-select-arrow', text: '▼' })
                     ])
                 ]),
-                createHudEl('div', {
-                    style: "margin-bottom:10px;background:#182229;border:1px solid #202c33;border-radius:8px;padding:7px 10px;font-size:11px;color:#8696a0;"
-                }, [
-                    createHudEl('div', { style: "font-weight:600;color:#e9edef;margin-bottom:6px;", text: '⚙️ Discovery Mode' }),
-                    createHudEl('div', { style: "display:grid;grid-template-columns:1fr 1fr;gap:6px;" }, [
-                        createHudEl('button', { id: 'btn-mode-cldr', ariaLabel: 'CLDR Direct Mode', title: 'Direct traversal of internal waTrie keywords', style: "background:#00a884;border:1px solid #00a884;border-radius:6px;padding:6px 4px;color:#ffffff;font-weight:bold;font-size:11px;cursor:pointer;", text: '📖 CLDR Direct' }),
-                        createHudEl('button', { id: 'btn-mode-bf', ariaLabel: 'Prefix-Split DFS Mode', title: 'CLDR-seeded prefix-split DFS search', style: "background:#202c33;border:1px solid #2a3942;border-radius:6px;padding:6px 4px;color:#8696a0;font-weight:bold;font-size:11px;cursor:pointer;", text: '🔍 Prefix-Split DFS' })
+                createHudEl('div', { className: 'wep-card' }, [
+                    createHudEl('div', { className: 'wep-mode-title', text: '⚙️ Discovery Mode' }),
+                    createHudEl('div', { className: 'wep-mode-grid' }, [
+                        createHudEl('button', { ref: 'btnModeCldr', className: 'wep-mode-btn', ariaLabel: 'CLDR Direct Mode', title: 'Direct traversal of internal waTrie keywords', text: '📖 CLDR Direct' }),
+                        createHudEl('button', { ref: 'btnModeBf', className: 'wep-mode-btn', ariaLabel: 'Prefix-Split DFS Mode', title: 'CLDR-seeded prefix-split DFS search', text: '🔍 Prefix-Split DFS' })
                     ])
                 ]),
-                createHudEl('div', { style: "display:flex;gap:5px;border-top:1px solid #202c33;padding-top:8px;" }, [
-                    createHudEl('button', { id: 'btn-wa-start', ariaLabel: 'Start Emoji Probe', style: "flex:1;background:#00a884;border:none;border-radius:6px;padding:7px;color:#ffffff;font-weight:bold;font-size:12px;cursor:pointer;", text: '▶️ Start Probe' }),
-                    createHudEl('button', { id: 'btn-wa-stop', ariaLabel: 'Stop Emoji Probe', style: "flex:1;display:none;background:#ea4335;border:none;border-radius:6px;padding:7px;color:#ffffff;font-weight:bold;font-size:12px;cursor:pointer;", text: '🛑 Stop' })
+                createHudEl('div', { className: 'wep-actions' }, [
+                    createHudEl('button', { ref: 'btnStart', className: 'wep-btn-main wep-btn-start', ariaLabel: 'Start Emoji Probe', text: '▶️ Start Probe' }),
+                    createHudEl('button', { ref: 'btnStop', className: 'wep-btn-main wep-btn-stop', ariaLabel: 'Stop Emoji Probe', text: '🛑 Stop' })
                 ]),
-                createHudEl('div', { style: "margin-top:8px;text-align:center;font-size:11px;color:#8696a0;" }, [
-                    createHudEl('a', { href: 'https://linktr.ee/imarcho', target: '_blank', rel: 'noopener noreferrer', style: "color:#00a884;text-decoration:none;font-weight:600;", text: '🌴 I.Marcho' })
+                createHudEl('div', { className: 'wep-footer' }, [
+                    createHudEl('a', { href: 'https://linktr.ee/imarcho', target: '_blank', rel: 'noopener noreferrer', text: '🌴 I.Marcho' })
                 ])
             ])
         ]);
-        document.body.appendChild(hud);
+    }
+
+    async function captureHudSnapshot() {
+        const getTxt = (el) => (el?.textContent || '–').trim();
+        const activeModeLabel = probeState.mode === 'cldr' ? '📖 CLDR Direct (waTrie)' : '🔍 Prefix-Split DFS';
+        const langSel = hudRefs.langSelect;
+        const langLabel = langSel ? langSel.options[langSel.selectedIndex]?.text || langSel.value : '–';
+
+        const rows = [
+            ['Hits:', getTxt(hudRefs.hits), THEME.accent, 'Stack:', getTxt(hudRefs.queue), THEME.info],
+            ['Queries:', getTxt(hudRefs.queries), THEME.text, 'Operations:', getTxt(hudRefs.subchecks), THEME.warn],
+            ['Speed:', getTxt(hudRefs.speed), THEME.text, 'Elapsed:', getTxt(hudRefs.elapsed), THEME.info],
+            ['Dead Ends:', getTxt(hudRefs.deadends), THEME.muted, 'Status:', getTxt(hudRefs.status), THEME.accent]
+        ];
+
+        const c = document.createElement('canvas');
+        const ctx = c.getContext('2d');
+        if (!ctx) { setStatus('❌ Canvas 2D unavailable', THEME.danger); return; }
+
+        ctx.font = '12px Segoe UI, sans-serif';
+        const col1ValMax = Math.max(...rows.map(r => ctx.measureText(r[1]).width));
+        const col2ValMax = Math.max(...rows.map(r => ctx.measureText(r[4]).width));
+        const col2LabelX = Math.max(220, Math.ceil(95 + col1ValMax + 24));
+        const col2ValX = col2LabelX + 80;
+        const headerMaxW = Math.max(ctx.measureText(`Locale: ${langLabel}`).width, ctx.measureText(`Mode: ${activeModeLabel}`).width);
+        ctx.font = 'bold 15px Segoe UI, sans-serif';
+        const titleW = ctx.measureText('🎯 WEP - WA-Emoji-Probe Snapshot').width;
+
+        c.width = Math.min(960, Math.max(500, Math.ceil(Math.max(titleW + 32, headerMaxW + 32, col2ValX + col2ValMax + 20))));
+        c.height = 250;
+
+        ctx.fillStyle = THEME.bg;
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.strokeStyle = THEME.accent;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, c.width - 2, c.height - 2);
+
+        ctx.font = 'bold 15px Segoe UI, sans-serif';
+        ctx.fillStyle = THEME.accent;
+        ctx.fillText('🎯 WEP - WA-Emoji-Probe Snapshot', 16, 28);
+
+        ctx.font = '12px Segoe UI, sans-serif';
+        ctx.fillStyle = THEME.info;
+        ctx.fillText(`Locale: ${langLabel}`, 16, 52);
+        ctx.fillStyle = THEME.warn;
+        ctx.fillText(`Mode: ${activeModeLabel}`, 16, 72);
+
+        let y = 106;
+        for (const [l1, v1, c1, l2, v2, c2] of rows) {
+            ctx.fillStyle = THEME.muted; ctx.fillText(l1, 16, y);
+            ctx.fillStyle = c1; ctx.fillText(v1, 95, y);
+            ctx.fillStyle = THEME.muted; ctx.fillText(l2, col2LabelX, y);
+            ctx.fillStyle = c2; ctx.fillText(v2, col2ValX, y);
+            y += 28;
+        }
+
+        ctx.fillStyle = THEME.muted;
+        ctx.font = '11px Segoe UI, sans-serif';
+        ctx.fillText('🌴 I.Marcho | WEP Benchmark', 16, 232);
+
+        c.toBlob(async (blob) => {
+            if (!blob) return;
+            downloadBlob(blob, `WEP_Snapshot_${Date.now()}.png`, 'image/png');
+            try {
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                setStatus('📸 Clipboard + PNG Saved!', THEME.accent);
+            } catch (_) {
+                setStatus('📸 PNG Downloaded!', THEME.accent);
+            }
+        }, 'image/png');
+    }
+
+    function bindHudControls() {
+        const { hud, header, body, langSelect, cldrLang, btnModeCldr, btnModeBf, btnSnap, btnStart, btnStop, btnMin, btnClose } = hudRefs;
 
         // Header Draggable Behavior with Viewport Boundary Clamping
-        const header = document.getElementById('hud-header');
         let isDragging = false, startX = 0, startY = 0, initL = 0, initT = 0;
         header.addEventListener('pointerdown', (e) => {
             if (e.target.tagName === 'BUTTON' || e.target.closest('button')) return;
@@ -1183,137 +1203,41 @@
         header.addEventListener('pointercancel', stopDrag);
 
         // Event Shielding
-        hud.addEventListener('click', e => e.stopPropagation());
-        hud.addEventListener('mousedown', e => e.stopPropagation());
-        hud.addEventListener('pointerdown', e => e.stopPropagation());
-        hud.addEventListener('keydown', e => e.stopPropagation());
+        ['click', 'mousedown', 'pointerdown', 'keydown'].forEach(evt => hud.addEventListener(evt, e => e.stopPropagation()));
 
         // Mouse Wheel scrolling & CLDR transparency sync
-        const langSelect = document.getElementById('hud-lang-select');
         const updateSelectedCLDRLabel = () => {
-            const cldrEl = document.getElementById('hud-cldr-lang-val');
-            if (!cldrEl) return;
             const code = langSelect.value;
-            if (code === 'ALL') {
-                cldrEl.textContent = `ALL (${ALL_LANGUAGES.length - 1} CLDR Dictionaries)`;
-            } else {
-                cldrEl.textContent = formatCldrLabel(code);
-            }
+            cldrLang.textContent = code === 'ALL' ? `ALL (${ALL_LANGUAGES.length - 1} CLDR Dictionaries)` : formatCldrLabel(code);
         };
         langSelect.addEventListener('change', updateSelectedCLDRLabel);
         langSelect.addEventListener('wheel', (e) => {
             if (probeState.isRunning) return;
             e.preventDefault();
             e.stopPropagation();
-            if (e.deltaY > 0 && langSelect.selectedIndex < langSelect.options.length - 1) {
-                langSelect.selectedIndex++;
-                langSelect.dispatchEvent(new Event('change', { bubbles: true }));
-            } else if (e.deltaY < 0 && langSelect.selectedIndex > 0) {
-                langSelect.selectedIndex--;
+            const nextIdx = langSelect.selectedIndex + (e.deltaY > 0 ? 1 : -1);
+            if (nextIdx >= 0 && nextIdx < langSelect.options.length) {
+                langSelect.selectedIndex = nextIdx;
                 langSelect.dispatchEvent(new Event('change', { bubbles: true }));
             }
         }, { passive: false });
 
-        const btnModeCldr = document.getElementById('btn-mode-cldr');
-        const btnModeBf = document.getElementById('btn-mode-bf');
         const syncModeButtons = () => {
             const isCldr = probeState.mode === 'cldr';
-            btnModeCldr.style.background = isCldr ? '#00a884' : '#202c33';
-            btnModeCldr.style.borderColor = isCldr ? '#00a884' : '#2a3942';
-            btnModeCldr.style.color = isCldr ? '#ffffff' : '#8696a0';
-            btnModeBf.style.background = !isCldr ? '#53bdeb' : '#202c33';
-            btnModeBf.style.borderColor = !isCldr ? '#53bdeb' : '#2a3942';
-            btnModeBf.style.color = !isCldr ? '#111b21' : '#8696a0';
+            btnModeCldr.classList.toggle('is-active-cldr', isCldr);
+            btnModeBf.classList.toggle('is-active-bf', !isCldr);
         };
-        btnModeCldr.onclick = () => { if (probeState.isRunning) return; probeState.mode = 'cldr'; syncModeButtons(); updateSelectedCLDRLabel(); };
-        btnModeBf.onclick = () => { if (probeState.isRunning) return; probeState.mode = 'bruteforce'; syncModeButtons(); updateSelectedCLDRLabel(); };
+        const setMode = (mode) => { if (probeState.isRunning) return; probeState.mode = mode; syncModeButtons(); updateSelectedCLDRLabel(); };
+        btnModeCldr.addEventListener('click', () => setMode('cldr'));
+        btnModeBf.addEventListener('click', () => setMode('bruteforce'));
         syncModeButtons();
 
-        document.getElementById('btn-wa-snap').onclick = async () => {
-            const getTxt = (id) => (document.getElementById(id)?.textContent || '–').trim();
-            const activeModeLabel = probeState.mode === 'cldr' ? '📖 CLDR Direct (waTrie)' : '🔍 Prefix-Split DFS';
-            const langSel = document.getElementById('hud-lang-select');
-            const langLabel = langSel ? langSel.options[langSel.selectedIndex]?.text || langSel.value : '–';
-
-            const rows = [
-                ['Hits:', getTxt('hud-hits'), '#00a884', 'Stack:', getTxt('hud-queue'), '#53bdeb'],
-                ['Queries:', getTxt('hud-queries'), '#e9edef', 'Operations:', getTxt('hud-subchecks'), '#ffd700'],
-                ['Speed:', getTxt('hud-speed'), '#e9edef', 'Elapsed:', getTxt('hud-elapsed'), '#53bdeb'],
-                ['Dead Ends:', getTxt('hud-deadends'), '#8696a0', 'Status:', getTxt('hud-status'), '#00a884']
-            ];
-
-            const c = document.createElement('canvas');
-            const ctx = c.getContext('2d');
-            if (!ctx) {
-                setStatus('❌ Canvas 2D unavailable', '#ea4335');
-                return;
-            }
-            ctx.font = '12px Segoe UI, sans-serif';
-            const col1ValMax = Math.max(...rows.map(r => ctx.measureText(r[1]).width));
-            const col2ValMax = Math.max(...rows.map(r => ctx.measureText(r[4]).width));
-            const col2LabelX = Math.max(220, Math.ceil(95 + col1ValMax + 24));
-            const col2ValX = col2LabelX + 80;
-            const headerMaxW = Math.max(
-                ctx.measureText(`Locale: ${langLabel}`).width,
-                ctx.measureText(`Mode: ${activeModeLabel}`).width
-            );
-            ctx.font = 'bold 15px Segoe UI, sans-serif';
-            const titleW = ctx.measureText('🎯 WEP - WA-Emoji-Probe Snapshot').width;
-
-            c.width = Math.min(960, Math.max(500, Math.ceil(Math.max(titleW + 32, headerMaxW + 32, col2ValX + col2ValMax + 20))));
-            c.height = 250;
-
-            ctx.fillStyle = '#111b21';
-            ctx.fillRect(0, 0, c.width, c.height);
-            ctx.strokeStyle = '#00a884';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(1, 1, c.width - 2, c.height - 2);
-
-            ctx.font = 'bold 15px Segoe UI, sans-serif';
-            ctx.fillStyle = '#00a884';
-            ctx.fillText('🎯 WEP - WA-Emoji-Probe Snapshot', 16, 28);
-
-            ctx.font = '12px Segoe UI, sans-serif';
-            ctx.fillStyle = '#53bdeb';
-            ctx.fillText(`Locale: ${langLabel}`, 16, 52);
-            ctx.fillStyle = '#ffd700';
-            ctx.fillText(`Mode: ${activeModeLabel}`, 16, 72);
-
-            let y = 106;
-            for (const [l1, v1, c1, l2, v2, c2] of rows) {
-                ctx.fillStyle = '#8696a0'; ctx.fillText(l1, 16, y);
-                ctx.fillStyle = c1; ctx.fillText(v1, 95, y);
-                ctx.fillStyle = '#8696a0'; ctx.fillText(l2, col2LabelX, y);
-                ctx.fillStyle = c2; ctx.fillText(v2, col2ValX, y);
-                y += 28;
-            }
-
-            ctx.fillStyle = '#8696a0';
-            ctx.font = '11px Segoe UI, sans-serif';
-            ctx.fillText('🌴 I.Marcho | WEP Benchmark', 16, 232);
-
-            c.toBlob(async (blob) => {
-                if (!blob) return;
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = `WEP_Snapshot_${Date.now()}.png`;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-                try {
-                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                    setStatus('📸 Clipboard + PNG Saved!', '#00a884');
-                } catch (_) {
-                    setStatus('📸 PNG Downloaded!', '#00a884');
-                }
-            }, 'image/png');
-        };
-
-        document.getElementById('btn-wa-start').onclick = startProbe;
-        document.getElementById('btn-wa-stop').onclick = () => { probeState.stopRequested = true; };
-        document.getElementById('btn-wa-close-hud').onclick = () => {
+        btnSnap.addEventListener('click', captureHudSnapshot);
+        btnStart.addEventListener('click', startProbe);
+        btnStop.addEventListener('click', () => { probeState.stopRequested = true; });
+        btnClose.addEventListener('click', () => {
             probeState.stopRequested = true;
+            probeState.isRunning = false;
             probeState.runId++;
             yieldChannelClosed = true;
             while (yieldCallbacks.length > 0) {
@@ -1322,30 +1246,30 @@
             }
             restoreDocumentTitle();
             try { yieldChannel.port1.close(); yieldChannel.port2.close(); } catch (_) { }
+            document.getElementById(HUD_STYLE_ID)?.remove();
             hud.remove();
+            hudRefs = {};
             window.__WhatsEmojiProbeLoaded = false;
-        };
+        });
 
-        const btnMin = document.getElementById('btn-wa-min-hud');
-        const hudBody = document.getElementById('hud-body');
         let isMinimized = false;
-        btnMin.onclick = () => {
+        btnMin.addEventListener('click', () => {
             isMinimized = !isMinimized;
             hud.style.transition = 'all 0.2s ease';
-            if (isMinimized) {
-                hudBody.style.display = 'none';
-                hud.style.minWidth = 'auto';
-                btnMin.textContent = '□';
-                btnMin.title = 'Restore';
-            } else {
-                hudBody.style.display = 'block';
-                hud.style.minWidth = '320px';
-                btnMin.textContent = '–';
-                btnMin.title = 'Minimize';
-            }
+            hud.classList.toggle('is-minimized', isMinimized);
+            body.style.display = isMinimized ? 'none' : 'block';
+            btnMin.textContent = isMinimized ? '□' : '–';
+            btnMin.title = isMinimized ? 'Restore' : 'Minimize';
             setTimeout(() => { hud.style.transition = 'none'; }, 250);
-        };
+        });
+    }
 
+    function renderHUD() {
+        document.getElementById('wa-probe-hud')?.remove();
+        injectHudStyles();
+        discoverAvailableLanguages();
+        document.body.appendChild(buildHudDOM());
+        bindHudControls();
         discoverLanguagesFromBundlesIfNeeded();
     }
 
