@@ -6,7 +6,7 @@ Extracts and verifies the authentic keyword-to-emoji search catalog across **all
 
 Developed with precision by **🌴 I.Marcho** ([imarcho](https://linktr.ee/imarcho)).
 
-[![Version: 1.0.1](https://img.shields.io/badge/Version-1.0.1-53bdeb.svg)](CHANGELOG.md)
+[![Version: 1.0.2](https://img.shields.io/badge/Version-1.0.2-53bdeb.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE.md)
 [![Platform: WhatsApp Web](https://img.shields.io/badge/Platform-WhatsApp%20Web-00a884.svg)](https://web.whatsapp.com)
 [![Languages: 28 Official Locales](https://img.shields.io/badge/Languages-28%20Official%20Locales-53bdeb.svg)](#-60-ui-locales-vs-28-emoji-dictionaries)
@@ -161,7 +161,7 @@ curl -LO https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/download/datase
 curl -LO https://github.com/i-marcho/WEP_WA-Emoji-Probe/releases/download/datasets/Emoji_Master.wep.tsv
 
 # 3. Direct Browser / CDN Access with CORS (jsDelivr CDN — ideal for fetch() in WebApps like WEF)
-curl -LO https://cdn.jsdelivr.net/gh/i-marcho/WEP_WA-Emoji-Probe@main/Emoji_Master.wep.tsv
+curl -LO https://cdn.jsdelivr.net/gh/i-marcho/WEP_WA-Emoji-Probe@cdn/Emoji_Master.wep.tsv
 ```
 
 **Windows (PowerShell):**
@@ -241,6 +241,22 @@ Built specifically for **fast typists**, **WhatsApp Emoji Finder (WEF)** is a **
    `CLDR Direct` serves as the single pure, isolated per-language dataset generator (no EN fallback, no prefix deduplication, preserving original keyword casing since v1.0.1), while `Prefix-Split DFS` cross-checks WhatsApp Web's full runtime search behavior (with EN fallback and prefix pruning). On **English (`EN`)**—where no secondary fallback exists—`Prefix-Split DFS` serves as an exact 1:1 blackbox proof (`0` missing keywords) that `CLDR Direct` captures 100% of searchable emojis and keywords.
 6. **Case-Sensitive Fallback Override (`{ ...dictEn, ...dictTarget }` before `.toLowerCase()`):**  
    Inside `WAWebEmojiSearch`, WhatsApp merges the English fallback and target dictionary via `babelHelpers.extends({}, dictEn, dictTarget)` **before** lowercasing keys. Consequently, when both dictionaries share an **identically cased** key (e.g., lowercase `keycap` in both `EN` and `DE`), `dictTarget` **completely overwrites** `dictEn` (yielding only the 14 German emojis instead of 20). When casing differs (e.g., lowercase `football` in `EN` vs. capitalized `Football` in `DE`), both keys survive and merge after lowercasing (yielding all 3 emojis `⚽🏈🏉`). Simulators built on `CLDR Direct` (such as WEF) must replicate this exact merge order to match WhatsApp's live results.
+
+### Technical Syntax Reference (`WAWebEmojiSearch` / `WAWebEmojiPrefixSearch`)
+
+```javascript
+// 1. Build search trie (case-sensitive merge BEFORE .toLowerCase())
+const trie = WAWebEmojiPrefixSearch.emojiLocaleDictsToTrie([dictEn, dictTarget]);
+// Internally: babelHelpers.extends({}, dictEn, dictTarget)
+
+// 2. Query execution (max trie depth s = 5, space-split tokens)
+const results = WAWebEmojiSearch.emojiSearch(query.toLowerCase(), trie);
+// Internally: query.split(" ") -> trie.getMatches(token.slice(0, 5)) -> .filter(k => k.startsWith(token))
+
+// 3. Emoji canonicalization & ranking score
+// EmojiUtil.normalizeEmoji(emoji)
+// rank = (wordMatchCount * 1e8) + (recentEmojiRank * 1e6) + (top50EmojiRank * 1e4) + (1841 - pickerPos)
+```
 
 ---
 

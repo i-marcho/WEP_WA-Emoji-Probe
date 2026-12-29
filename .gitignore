@@ -1,4 +1,4 @@
-# Git Ignore for WEP (WhatsApp Emoji Probe)
+# Git Ignore for WEP WA-Emoji-Probe
 .BackUP/
 .cldr/
 wep_datasets/
