@@ -1,4 +1,4 @@
-# WEP - WA-Emoji-Probe 🎯
+# WEP WA-Emoji-Probe 🎯
 
 > **Autonomous in-memory reverse-engineering probe and single clean master dataset generator for WhatsApp Web's undocumented emoji search engine.**
 
@@ -6,7 +6,7 @@ Extracts and verifies the authentic keyword-to-emoji search catalog across **all
 
 Developed with precision by **🌴 I.Marcho** ([imarcho](https://linktr.ee/imarcho)).
 
-[![Version: 1.0.2](https://img.shields.io/badge/Version-1.0.2-53bdeb.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/github/v/tag/i-marcho/WEP_WA-Emoji-Probe?filter=v*&label=Version&color=53bdeb)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE.md)
 [![Platform: WhatsApp Web](https://img.shields.io/badge/Platform-WhatsApp%20Web-00a884.svg)](https://web.whatsapp.com)
 [![Languages: 28 Official Locales](https://img.shields.io/badge/Languages-28%20Official%20Locales-53bdeb.svg)](#-60-ui-locales-vs-28-emoji-dictionaries)
@@ -38,7 +38,7 @@ Developed with precision by **🌴 I.Marcho** ([imarcho](https://linktr.ee/imarc
 - [📊 The Master Datasets (`.wep.tsv`)](#-the-master-datasets-weptsv)
 - [💻 Developer Integration Guide](#-developer-integration-guide)
 - [💡 Ideas & Use Cases](#-ideas--use-cases)
-- [🔗 Related Project: WEF](#-related-project-wef)
+- [🔗 Related Project: WEF WA-Emoji-Finder](#-related-project-wef-wa-emoji-finder)
 - [🔬 Key Research Findings](#-key-research-findings)
 - [🌐 60+ UI Locales vs. 28 Emoji Dictionaries](#-60-ui-locales-vs-28-emoji-dictionaries)
 - [💬 Native Chat Emoticon Autocomplete](#-native-chat-emoticon-autocomplete)
@@ -50,7 +50,7 @@ Developed with precision by **🌴 I.Marcho** ([imarcho](https://linktr.ee/imarc
 
 For fast typists and power users, reaching for the mouse to click through WhatsApp's emoji picker breaks the flow. Typing `:` followed by a keyword directly in the chat input (e.g., `:smile`, `:beer`, `:thumbs`) is dramatically faster—**if you know the exact keyword**.
 
-The catch: WhatsApp's `:keyword` autocomplete is undocumented, differs across 28 languages, and has hidden matching quirks. **WEP** was created to extract and verify every single searchable keyword so [fast typists](#-related-project-whatsapp-emoji-finder-wef), tool builders, and developers have a complete, reliable reference.
+The catch: WhatsApp's `:keyword` autocomplete is undocumented, differs across 28 languages, and has hidden matching quirks. **WEP** was created to extract and verify every single searchable keyword so [fast typists](#-related-project-wef-wa-emoji-finder), tool builders, and developers have a complete, reliable reference.
 
 ---
 
@@ -61,7 +61,7 @@ WhatsApp Web and Desktop support an undocumented `:keyword` autocomplete (e.g., 
 1. **The Whitespace Barrier:** Typing a space (or non-breaking space `\xa0`) in `:keyword` chat autocomplete **immediately aborts and closes** the popup. Multi-word CLDR phrases like `"ice cream"` or `"thumbs up"` cannot be typed.
 2. **Strict Forward Prefix Matching:** WhatsApp matches only from the start of a word (`:smi` ➔ `:smile`), never mid-word substrings (`:mile` returns nothing).
 3. **The First-Token Rule (`split(/[\s\u00A0]+/)[0]`):** Only the **first word** before the first whitespace or non-breaking space is reliably searchable in practice (e.g., **`ice`** ➔ 🍦 for *"ice cream"*, **`thumbs`** ➔ 👍 for *"thumbs up"*).
-4. **One Clean Dataset Over Mixed Exports:** In WhatsApp Web's live UI, English is always loaded as a fallback alongside every non-English locale, causing cross-language pollution and prefix collisions (e.g., English `explosive` swallowing German `explosiv` during prefix deduplication). Therefore, **WEP** produces **one single clean dataset** via `CLDR Direct`—querying each language strictly in isolation without English fallback and without prefix deduplication. Downstream simulators like [WEF](#-related-project-whatsapp-emoji-finder-wef) can combine any language with the clean `EN` column at runtime to emulate WhatsApp's fallback behavior cleanly, without ever shipping polluted language tables.
+4. **One Clean Dataset Over Mixed Exports:** In WhatsApp Web's live UI, English is always loaded as a fallback alongside every non-English locale, causing cross-language pollution and prefix collisions (e.g., English `explosive` swallowing German `explosiv` during prefix deduplication). Therefore, **WEP** produces **one single clean dataset** via `CLDR Direct`—querying each language strictly in isolation without English fallback and without prefix deduplication. Downstream simulators like [WEF](#-related-project-wef-wa-emoji-finder) can combine any language with the clean `EN` column at runtime to emulate WhatsApp's fallback behavior cleanly, without ever shipping polluted language tables.
 
 **WEP** hooks directly into WhatsApp Web's internal Webpack runtime (`JSResource`), loads all 28 localized CLDR modules, and exports pure `.wep.tsv` datasets directly through WhatsApp's authentic `emojiSearch()` engine—paired with a blackbox `Prefix-Split DFS` brute-force mode as a cross-check.
 
@@ -74,7 +74,7 @@ WhatsApp Web and Desktop support an undocumented `:keyword` autocomplete (e.g., 
 Instead of automating WhatsApp Web's React DOM UI (which would take ~4 minutes per language and is truncated by `WAWebFlatList` virtualization at `extraItems = 3` rows), [`WEP_WA-Emoji-Probe.user.js`](WEP_WA-Emoji-Probe.user.js) hooks directly into WhatsApp Web's internal `WAWebEmojiSearch` module (`emojiSearch()`) in memory:
 
 1. **`📖 CLDR Direct` (~1s for all 28 languages — Pure Isolated Word Method & Official Dataset Generator):**
-   Queries each language strictly **in isolation** (`[dictTarget]` only—no English fallback, no `cleanAndDeduplicate()`). Reads the compiled `waTrie` entries via `waTrie.getMatches()`, extracts every keyword up to the first whitespace or non-breaking space (`[\s\u00A0]+`), preserves original CLDR keyword casing (since `v1.0.1`), and verifies each word directly through WhatsApp's authentic `emojiSearch()` (preserving `EmojiUtil.normalizeEmoji` and exact ranking). Result: one pure, uncontaminated master `.wep.tsv` (~3.3 MB, ~1 MB smaller than mixed DFS exports) where downstream simulators like [WEF](#-related-project-whatsapp-emoji-finder-wef) can reproduce WhatsApp's exact case-sensitive `{ ...dictEn, ...dictTarget }` merge at runtime without prefix-deduplication losses.
+   Queries each language strictly **in isolation** (`[dictTarget]` only—no English fallback, no `cleanAndDeduplicate()`). Reads the compiled `waTrie` entries via `waTrie.getMatches()`, extracts every keyword up to the first whitespace or non-breaking space (`[\s\u00A0]+`), preserves original CLDR keyword casing (since `v1.0.1`), and verifies each word directly through WhatsApp's authentic `emojiSearch()` (preserving `EmojiUtil.normalizeEmoji` and exact ranking). Result: one pure, uncontaminated master `.wep.tsv` (~3.3 MB, ~1 MB smaller than mixed DFS exports) where downstream simulators like [WEF](#-related-project-wef-wa-emoji-finder) can reproduce WhatsApp's exact case-sensitive `{ ...dictEn, ...dictTarget }` merge at runtime without prefix-deduplication losses.
 2. **`🔍 Prefix-Split DFS` (Brute-Force Blackbox Cross-Check — ~1m 5s for all 28 languages, `1,353,749` queries vs. `7m 24s` / `204.1M` baseline):**
    Mirrors WhatsApp Web's real runtime search—always combining `[dictEn, dictTarget]` (English fallback) and applying `cleanAndDeduplicate()`. Because it probes WhatsApp's live search engine directly as a blackbox, it serves as the empirical verification benchmark (e.g., reproducing `keycap` = 14 and `football` = 3 on `DE`, and confirming `0` missing keywords on `EN` against `CLDR Direct`). It builds a prefix truth-tree (`cldrTrie`) from all keywords plus the full character alphabet, then explores the entire search space using 6 stacked optimizations:
    - **Character Frequency Sorting:** Tests rarest characters first so dead branches fail immediately.
@@ -94,9 +94,9 @@ xychart-beta
     bar [444, 65, 1.0]
 ```
 
-📊 *Interactive chart with `EN` (1 language) vs. `ALL` (28 languages), Queries, and `Q/s`: **[Open Live Benchmark](https://i-marcho.github.io/WEP_WA-Emoji-Probe/benchmark.html)** (or [`benchmark.html`](benchmark.html) locally).*
+📊 *Interactive chart with `EN` (1 language) vs. `ALL` (28 languages), Queries, and `Q/s`: **[Open Live Benchmark](https://i-marcho.github.io/WEP_WA-Emoji-Probe/benchmark.html)**.*
 
-🔍 *Interactive step-by-step visualization of the Blackbox Brute-Force optimizations: **[Open Live Visualizer](https://i-marcho.github.io/WEP_WA-Emoji-Probe/wep_visualizer.html)** (or [`wep_visualizer.html`](wep_visualizer.html) locally).*
+🔍 *Interactive step-by-step visualization of the Blackbox Brute-Force optimizations: **[Open Live Visualizer](https://i-marcho.github.io/WEP_WA-Emoji-Probe/wep_visualizer.html)**.*
 
 ---
 
@@ -219,11 +219,11 @@ What can you actually build with WEP and the `.wep.tsv` datasets?
 
 ---
 
-## 🔗 Related Project: WhatsApp Emoji Finder (WEF)
+## 🔗 Related Project: WEF WA-Emoji-Finder
 
-Built specifically for **fast typists**, **WhatsApp Emoji Finder (WEF)** is a **WhatsApp Emoji Search Emulator** powered by WEP's datasets. It replicates WhatsApp's exact `:keyword` search behavior so you can look up and practice the exact keywords for any emoji across all 28 languages—coming soon:
+Built specifically for **fast typists**, **WEF WA-Emoji-Finder** is a **WhatsApp Emoji Search Emulator** powered by WEP's datasets. It replicates WhatsApp's exact `:keyword` search behavior so you can look up and practice the exact keywords for any emoji across all 28 languages—coming soon:
 
-👉 **[WhatsApp Emoji Finder (WEF) — [HIER LINK EINFÜGEN]]**
+👉 **[WEF WA-Emoji-Finder — [HIER LINK EINFÜGEN]]**
 
 ---
 

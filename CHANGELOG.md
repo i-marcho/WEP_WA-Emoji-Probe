@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.3] – Edge-Case Hardening & HUD Snapshot Polish
+
+### Added
+- Re-clamps the dragged HUD position automatically on `window.resize` so it cannot disappear off-screen when resizing the browser window.
+- Explicit error message when `waTrie.getMatches` is unavailable in `CLDR Direct` mode instead of silently falling back.
+
+### Changed
+- Removed the unused `skipDedup` parameter and `prepareExportHits()` wrapper, documenting the `0.618` golden-ratio split heuristic.
+- Avoided fetching `En` CLDR unnecessarily during isolated single-language `CLDR Direct` runs (still fetched when `selectedLang === 'En'` or in `Prefix-Split DFS`).
+- Removed the `ALL_LANGUAGES.length > 2` guard in bundle discovery, added an abort check after `fetchDictionary(selectedLang)`, and extended `URL.revokeObjectURL` delay from `2s` to `15s`.
+- Canvas snapshot now scales with `devicePixelRatio` (HiDPI), wraps long status lines, and colors status text according to the actual outcome (instead of always green).
+- Removed the palm emoji from the `@author` header line.
+
+---
+
 ## [1.0.2] – Prefix-Cleaned CLDR Direct & Refactoring
 
 ### Changed
