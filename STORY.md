@@ -265,6 +265,19 @@ Just when we thought the story was over, a deep audit of WhatsApp Web's 4.6 MB c
 
 ---
 
+## 🏁 Phase 9: Real-World Edge Cases – Case-Sensitive Fallback & Native Emoticons
+
+Testing the live datasets inside the companion simulator (**WEF WA-Emoji-Finder**) uncovered three final ground-truth quirks in WhatsApp Web:
+
+1. **The Case-Sensitive Fallback Merge (`v1.0.1`):**
+   Typing `keycap` in German WhatsApp returned only 14 emojis instead of 20. Inspecting `WAWebEmojiSearch` revealed why: WhatsApp merges English and the target dictionary via `babelHelpers.extends({}, dictEn, dictTarget)` **before** lowercasing keys. When both languages share an identically cased key (`keycap` in `EN` and `DE`), the target dictionary overwrites English completely. When casing differs (`football` in `EN` vs. `Football` in `DE`), both survive and merge into all 3 emojis (`⚽🏈🏉`). `CLDR Direct` was updated to preserve original keyword casing so simulators can reproduce this exact behavior.
+2. **Prefix-Cleaned Source Datasets (`v1.0.2`):**
+   Enabling case-insensitive prefix deduplication (`cleanAndDeduplicate()`) inside `CLDR Direct` removed single-letter and short-prefix noise (e.g., `a`, `b`, `Spa` under `🪓`), shrinking `Emoji_Master.wep.tsv` by ~724 KB (to ~2.64 MB) while keeping every reachable emoji and original casing intact.
+3. **15 Verified Native Chat Emoticons (`WAWebEmojiNode`):**
+   Manual live testing of ~150 classic ASCII and MSN/Skype shortcuts confirmed that WhatsApp Web's chat editor auto-replaces **exactly 15 emojis (26 triggers)** *instantly while typing* without needing a `:` or trailing space: `:) / :-)`, `:( / :-(`, `:D / :-D`, `;) / ;-)`, `:P / :-P / :-p`, `:O / :-o`, `:\ / :-\`, `:-|`, `:-*`, `:'(`, `^_^`, `>_<`, `<3`, `(y) / (Y)`, and `(n) / (N)`.
+
+---
+
 ## 🏁 The Takeaway
 
 WEP - WA-Emoji-Probe started as a frantic race to make Chromium click faster. It ended as an elegant demonstration of client-side reverse engineering.
