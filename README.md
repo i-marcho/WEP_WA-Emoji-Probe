@@ -86,28 +86,38 @@ Instead of automating WhatsApp Web's React DOM UI (which would take ~4 minutes p
       - *Left = all parent emojis (`missing = 0`):* Runs a normal safety batch query (`1` query) on the right half in case an emoji also appears under a second keyword sharing the same prefix.
    5. **CLDR-Trie Fast-Path (`cldrTrie`):** Runs right at startup before the DFS loop—pre-verifies known CLDR words into a truth-tree (`cldrTrie`) so confirmed paths act as instant shortcuts and tricks 1–4 only need to probe the remaining unknown gaps.
 
+#### Diagram 1 — Real Runtime Flow (with `cldrTrie` Truth-Tree)
+
 ```mermaid
 flowchart TD
-    A["Start: Prefix-Split DFS"] --> B["Phase 1: Verify CLDR words into cldrTrie & sort chars rarest-first"]
-    B --> C["Pop next prefix from LIFO stack"]
-    C --> D{"Known in cldrTrie?"}
-    D -- "Yes (Fast-Path)" --> E["Reuse verified cldrTrie children; batch only remaining non-CLDR chars"]
-    D -- "No" --> F["Batch Query: prefix + all chars (OR-search in 1 Q)"]
-    E --> G{"Hits found?"}
-    F --> G
-    G -- "0 hits" --> H["Dead End (1 Q) — branch finished"]
-    G -- "Hits > 0" --> I["Golden-Ratio Split: 61.8% rare (Left) | 38.2% frequent (Right)"]
-    I --> J["Search Left half recursively"]
-    J --> K{"Compare Left hits vs. Parent hits"}
-    K -- "Left = 0 hits" --> L["Exclusion (0 Q): Right inherits all parent hits"]
-    K -- "Missing emojis > 0" --> M["Missing-Set (0 Q batch): Right skips batch & splits directly"]
-    K -- "All emojis found (missing = 0)" --> N["Safety Batch Query (1 Q) on Right (catches duplicate emojis)"]
-    L --> O["Isolate valid 1-token leaves & push to LIFO stack"]
-    M --> O
-    N --> O
-    O --> P{"Stack empty?"}
-    P -- "No" --> C
-    P -- "Yes" --> Q["Reverse Deduplication (cleanAndDeduplicate) -> Verified .wep.tsv"]
+    S1["Phase 1: Verify known CLDR words -> build cldrTrie"] --> S2["Phase 2: Pop prefix from stack (e.g. 'a')"]
+    S2 --> S3["Known children ('ap', 'as') -> reuse directly from cldrTrie"]
+    S2 --> S4["Remaining chars ('aq af al at aa ai an ae') -> 1 Batch Query"]
+    S4 --> S5{"Hits found?"}
+    S5 -- "0 hits (~99%)" --> S6["Dead End in 1 Q (proved nothing hidden)"]
+    S5 -- "Hits > 0" --> S7["Run Waterfall Split (Diagram 2)"]
+    S3 --> S8["Push valid children to stack -> repeat until empty"]
+    S6 --> S8
+    S7 --> S8
+    S8 --> S9["cleanAndDeduplicate() -> Verified .wep.tsv"]
+```
+
+#### Diagram 2 — Waterfall Cascade Detail (Concrete Example at Node `"a"`, without `cldrTrie`)
+*Mini-dictionary: `apfel 🍎`, `apfelsine 🍊`, `ast 🌿` · Rarest-first alphabet: `[q, p, f, l, t, a | s, i, n, e]`*
+
+```mermaid
+flowchart TD
+    W1["Node 'a' Batch Query: 'aq ap af al at aa as ai an ae' (1 Q)"] --> W2{"Hits?"}
+    W2 -- "0 hits" --> W3["Dead End (1 Q) — stop branch"]
+    W2 -- "🍎 🍊 🌿" --> W4["61.8% / 38.2% Golden-Ratio Split"]
+    W4 --> W5["Left (rare): [aq, ap, af, al, at, aa] -> finds 'ap' (🍎 🍊)"]
+    W5 --> W6{"Compare Left vs. Parent [🍎 🍊 🌿]"}
+    W6 -- "Case 1: Left = 0 hits" --> W7["Exclusion (0 Q): Right inherits all hits"]
+    W6 -- "Case 2 (active here): 🌿 missing" --> W8["Missing-Set (0 Q batch): Right [as, ai, an, ae] splits directly -> finds 'as' (🌿)"]
+    W6 -- "Case 3: Left found all 3" --> W9["Safety Batch Query (1 Q) on Right (catches duplicate emojis)"]
+    W7 --> W10["Push 'ap' & 'as' to stack -> repeat until dead end"]
+    W8 --> W10
+    W9 --> W10
 ```
 
 > [!TIP]
