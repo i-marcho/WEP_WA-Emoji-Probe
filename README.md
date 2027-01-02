@@ -76,12 +76,39 @@ Instead of automating WhatsApp Web's React DOM UI (which would take ~4 minutes p
 1. **`📖 CLDR Direct` (~1s for all 28 languages — Pure Isolated Word Method & Official Dataset Generator):**
    Queries each language strictly **in isolation** (`[dictTarget]` only—no English fallback). Reads the compiled `waTrie` entries via `waTrie.getMatches()`, extracts every keyword up to the first whitespace or non-breaking space (`[\s\u00A0]+`), preserves original CLDR keyword casing (since `v1.0.1`), verifies each word directly through WhatsApp's authentic `emojiSearch()` (preserving `EmojiUtil.normalizeEmoji` and exact ranking), and applies case-insensitive prefix pruning (`cleanAndDeduplicate()`, since `v1.0.2`). Result: one pure, uncontaminated master `.wep.tsv` (~2.64 MB) where downstream simulators like [WEF](#-related-project-wef-wa-emoji-finder) can reproduce WhatsApp's exact case-sensitive `{ ...dictEn, ...dictTarget }` merge at runtime.
 2. **`🔍 Prefix-Split DFS` (Brute-Force Blackbox Cross-Check — ~1m 5s for all 28 languages, `1,353,749` queries vs. `7m 24s` / `204.1M` baseline):**
-   Mirrors WhatsApp Web's real runtime search—always combining `[dictEn, dictTarget]` (English fallback) and applying `cleanAndDeduplicate()`. Because it probes WhatsApp's live search engine directly as a blackbox, it serves as the empirical verification benchmark (e.g., reproducing `keycap` = 14 and `football` = 3 on `DE`, and confirming `0` missing keywords on `EN` against `CLDR Direct`). It builds a prefix truth-tree (`cldrTrie`) from all keywords plus the full character alphabet, then explores the entire search space using 6 stacked optimizations:
-   - **Character Frequency Sorting:** Tests rarest characters first so dead branches fail immediately.
-   - **Zero-Latency `MessageChannel` Yielding:** `100 ms` yield budget avoids HTML5 `4 ms` `setTimeout` clamping.
-   - **Asymmetric `0.618` Binary Tree Batching:** Joins candidate tokens with spaces (`"aa ab ac ..."`) in one query, exploiting `emojiSearch()`'s unlimited OR-matching.
-   - **Empty-Branch Exclusion & Cascading Missing-Set Pruning:** Skips redundant right-half queries whenever the left half is empty or the exact missing emoji set is known.
-   - **2-Phase CLDR-Trie Fast-Path:** Pre-verifies known CLDR words into a `cldrTrie` so known paths skip binary splitting.
+   Mirrors WhatsApp Web's real runtime search—always combining `[dictEn, dictTarget]` (English fallback) and applying `cleanAndDeduplicate()`. Because it probes WhatsApp's live search engine directly as a blackbox, it serves as the empirical verification benchmark (e.g., reproducing `keycap` = 14 and `football` = 3 on `DE`, and confirming `0` missing keywords on `EN` against `CLDR Direct`). Powered by zero-latency `MessageChannel` scheduling (`100 ms` yield budget), it explores the entire search space using **5 stacked algorithmic optimizations**:
+   1. **Space-Delimited Batch Queries ("All in One Shot"):** Joins all candidate tokens with spaces (`"aq ax ay ... ap ... ae"`) into a single `emojiSearch()` call, exploiting WhatsApp's unlimited OR-matching to eliminate entire dead branches in `1` query.
+   2. **Character Frequency Sorting (Rarest First):** Sorts candidate characters ascending by frequency so rare letters (`q`, `x`, `y`) are tested on the left and fail fast.
+   3. **Asymmetric `0.618` Golden-Ratio Splitting:** Splits hit batches `61.8%` rare (left) / `38.2%` frequent (right) like a cascading waterfall until individual valid prefixes are isolated and dead ends terminate at `0` hits.
+   4. **Empty-Branch Exclusion & Cascading Missing-Set Pruning:** After testing the left half of a split:
+      - *Left = `0` hits (Exclusion):* Right inherits all parent hits (`0` queries skipped on the right batch — and directly on a 1-token leaf).
+      - *Left = partial hits (`missing > 0`):* Right is guaranteed non-empty, skips its batch query (`0` queries), and splits directly while still verifying individual leaves so duplicate emojis are never lost.
+      - *Left = all parent emojis (`missing = 0`):* Runs a normal safety batch query (`1` query) on the right half in case an emoji also appears under a second keyword sharing the same prefix.
+   5. **CLDR-Trie Fast-Path (`cldrTrie`):** Runs right at startup before the DFS loop—pre-verifies known CLDR words into a truth-tree (`cldrTrie`) so confirmed paths act as instant shortcuts and tricks 1–4 only need to probe the remaining unknown gaps.
+
+```mermaid
+flowchart TD
+    A["Start: Prefix-Split DFS"] --> B["Phase 1: Verify CLDR words into cldrTrie & sort chars rarest-first"]
+    B --> C["Pop next prefix from LIFO stack"]
+    C --> D{"Known in cldrTrie?"}
+    D -- "Yes (Fast-Path)" --> E["Reuse verified cldrTrie children; batch only remaining non-CLDR chars"]
+    D -- "No" --> F["Batch Query: prefix + all chars (OR-search in 1 Q)"]
+    E --> G{"Hits found?"}
+    F --> G
+    G -- "0 hits" --> H["Dead End (1 Q) — branch finished"]
+    G -- "Hits > 0" --> I["Golden-Ratio Split: 61.8% rare (Left) | 38.2% frequent (Right)"]
+    I --> J["Search Left half recursively"]
+    J --> K{"Compare Left hits vs. Parent hits"}
+    K -- "Left = 0 hits" --> L["Exclusion (0 Q): Right inherits all parent hits"]
+    K -- "Missing emojis > 0" --> M["Missing-Set (0 Q batch): Right skips batch & splits directly"]
+    K -- "All emojis found (missing = 0)" --> N["Safety Batch Query (1 Q) on Right (catches duplicate emojis)"]
+    L --> O["Isolate valid 1-token leaves & push to LIFO stack"]
+    M --> O
+    N --> O
+    O --> P{"Stack empty?"}
+    P -- "No" --> C
+    P -- "Yes" --> Q["Reverse Deduplication (cleanAndDeduplicate) -> Verified .wep.tsv"]
+```
 
 > [!TIP]
 > **Concrete Example (`"apple"` in Brute-Force Mode):** At `"ap"`, the probe batches `"apa..apz"` in one `emojiSearch()` call. Rare dead letters on the left (`0.618` split) are eliminated in a single query; `"app"` is isolated, then `"appl"` → `"apple"` (`🍎`, `🍏`)—cutting `204,134,005` baseline queries across 28 languages down to `1,353,749`.
